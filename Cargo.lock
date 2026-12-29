@@ -189,8 +189,27 @@ dependencies = [
 ]
 
 [[package]]
+name = "number-theory-class"
+version = "0.1.0"
+dependencies = [
+ "num",
+ "number-theory-fields",
+ "number-theory-linear",
+]
+
+[[package]]
 name = "number-theory-elementary"
 version = "0.1.0"
+
+[[package]]
+name = "number-theory-fields"
+version = "0.1.0"
+dependencies = [
+ "num",
+ "number-theory-linear",
+ "rand",
+ "serde",
+]
 
 [[package]]
 name = "number-theory-linear"
@@ -265,7 +284,9 @@ version = "0.1.0"
 dependencies = [
  "bpaf",
  "num",
+ "number-theory-class",
  "number-theory-elementary",
+ "number-theory-fields",
  "number-theory-linear",
  "pico-args",
  "rand",

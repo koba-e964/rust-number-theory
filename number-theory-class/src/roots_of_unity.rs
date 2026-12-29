@@ -1,5 +1,5 @@
-use crate::embeddings::CEmbeddings;
 use num::{BigInt, Zero};
+use number_theory_fields::embeddings::CEmbeddings;
 use number_theory_linear::cholesky::Cholesky;
 use number_theory_linear::lll;
 
@@ -64,11 +64,11 @@ fn find_muk_with_margin(emb: &CEmbeddings, margin: f64) -> usize {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::algebraic::Algebraic;
-    use crate::integral_basis::find_integral_basis;
-    use crate::numerical_roots::find_roots_reim;
-    use crate::polynomial::Polynomial;
     use num::ToPrimitive;
+    use number_theory_fields::algebraic::Algebraic;
+    use number_theory_fields::integral_basis::find_integral_basis;
+    use number_theory_fields::numerical_roots::find_roots_reim;
+    use number_theory_fields::polynomial::Polynomial;
 
     fn find_muk_from_polynomial(poly_vec: &[BigInt]) -> usize {
         let poly = Polynomial::from_raw(poly_vec.to_vec());

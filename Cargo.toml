@@ -8,6 +8,8 @@ rust-version = "1.85"
 default-run = "rust-number-theory"
 
 [dependencies]
+number-theory-class = { path = "./number-theory-class" }
+number-theory-fields = { path = "./number-theory-fields" }
 # This rand dependency must be 0.8 because num-bigint:0.4.4 depends on rand:0.8.
 # https://github.com/rust-num/num-bigint/blob/num-bigint-0.4.4/Cargo.toml#L54
 rand = "0.8"
@@ -40,7 +42,13 @@ path = "./number-theory-elementary"
 
 
 [workspace]
-members = ["number-theory-elementary", "number-theory-linear"]
+members = [
+    "number-theory-elementary",
+    "number-theory-linear",
+    "number-theory-fields",
+    "number-theory-class",
+]
+default-members = [".", "number-theory-fields", "number-theory-class"]
 
 [[bin]]
 name = "rfactor"
