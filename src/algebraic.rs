@@ -111,9 +111,9 @@ fn mul_with_mod<T: Into<BigRational> + Clone>(
     let mut cur = vec![BigRational::from_integer(0.into()); n + 1];
     cur[..b_deg + 1].clone_from_slice(&b.dat[..b_deg + 1]);
     let lc = c.dat[n].clone().into();
-    for i in 0..a_deg + 1 {
+    for (i, coefficient) in a.dat.iter().enumerate() {
         for j in 0..n {
-            result[j] += &a.dat[i] * &cur[j];
+            result[j] += coefficient * &cur[j];
         }
         if i < a_deg {
             // cur = cur * x

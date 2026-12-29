@@ -3,7 +3,8 @@ extern crate rust_number_theory;
 
 use num::BigInt;
 use rust_number_theory::{
-    algebraic::Algebraic, integral_basis, polynomial::Polynomial, prime_decomp::decompose,
+    algebraic::Algebraic, polynomial::Polynomial, prime_decomp::decompose,
+    ring_of_integers::RingOfIntegers,
 };
 
 fn main() {
@@ -12,12 +13,15 @@ fn main() {
         Polynomial::from_raw(vec![(-3).into(), 6.into(), 5.into(), 1.into()]);
 
     let p: BigInt = 3.into();
-    let theta = Algebraic::new(poly);
-    let int_basis = integral_basis::find_integral_basis(&theta);
-    let mult_table = int_basis.get_mult_table(&theta);
-    let result = decompose(&theta, &int_basis, &mult_table, &p);
+    let ring = RingOfIntegers::new(Algebraic::new(poly));
+    let result = decompose(&ring, &p);
     println!("p = {}", p);
-    for (id, e) in result {
-        println!("N(ideal) = {}, e = {}", id.norm(), e);
+    for factor in result {
+        println!(
+            "N(ideal) = {}, e = {}, f = {}",
+            factor.ideal.norm(),
+            factor.ramification_index,
+            factor.residue_degree
+        );
     }
 }

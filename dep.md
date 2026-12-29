@@ -24,13 +24,17 @@ Modules in a section below can depend on modules in sections above.
 - ideal
 - integral_basis
 
+## ring of integers
+- ring_of_integers
+
 ## factorization of polynomials
 - poly_mod - poly_mod/prim
 - poly_z
 
-## ideal class group
-- class
-
 ## decomposition of primes
 - prime_decomp
 - prime_decomp/simple
+- prime_decomp/bl
+
+## ideal class group
+- class

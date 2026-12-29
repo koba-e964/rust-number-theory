@@ -79,11 +79,7 @@ fn looks_like_option(arg: &str) -> bool {
     if !arg.starts_with('-') || arg == "-" {
         return false;
     }
-    let bytes = arg.as_bytes();
-    if bytes.len() >= 2 && bytes[1].is_ascii_digit() {
-        return false;
-    }
-    true
+    !arg.as_bytes()[1].is_ascii_digit()
 }
 
 fn print_help() {
