@@ -1,7 +1,7 @@
 use crate::algebraic::Algebraic;
 use crate::mult_table::MultTable;
 use num::{BigInt, BigRational, One, Zero};
-use number_theory_linear::hnf::HNF;
+use number_theory_linear::{hnf::HNF, matrix};
 use std::ops::{Add, Mul};
 
 /// An ideal represented by an HNF. Basis is of Z_K (the integral basis), not of K.
@@ -137,6 +137,19 @@ impl<'mul> FracIdeal<'mul> {
         FracIdeal { denom, numer }
     }
 
+    /// Computes the inverse different (the trace dual of the order).
+    pub fn inverse_different(table: &'mul MultTable) -> Self {
+        let dual = matrix::inv(&table.trace_matrix()).unwrap();
+        let denom = dual.iter().flatten().fold(BigInt::one(), |lcm, x| {
+            num::integer::lcm(lcm, x.denom().clone())
+        });
+        let rows: Vec<Vec<BigInt>> = dual
+            .iter()
+            .map(|row| row.iter().map(|x| (x * &denom).to_integer()).collect())
+            .collect();
+        Self::new(denom, Ideal::new(HNF::new(&rows), table))
+    }
+
     pub fn denom(&self) -> &BigInt {
         &self.denom
     }
@@ -155,6 +168,7 @@ mod tests {
     use super::*;
     use crate::order::Order;
     use crate::polynomial::Polynomial;
+    use num::Signed;
 
     #[test]
     fn ideal_norm_test() {
@@ -207,9 +221,37 @@ mod tests {
         let mult_table = o.get_mult_table(&theta);
         let x = Ideal::new(hnf, &mult_table);
         // The inverse of the different: (sqrt(-5)) / 10
-        let inv_diff = mult_table.get_inv_diff();
+        let inv_diff = FracIdeal::inverse_different(&mult_table);
         let x_inv = x.inv(&inv_diff); // (2, 1 + sqrt(-5)) / 2
         assert_eq!(x_inv.numer(), &x);
         assert_eq!(x_inv.denom(), &2.into());
+    }
+
+    #[test]
+    fn inverse_different_quadratic() {
+        // Z[sqrt(-5)]
+        let p = Polynomial::from_raw(vec![5.into(), 0.into(), 1.into()]);
+        let theta = Algebraic::new(p);
+        let o = Order::singly_gen(&theta);
+        let mult_table = o.get_mult_table(&theta);
+        // The inverse of the different: (sqrt(-5)) / 10
+        let inv_diff = FracIdeal::inverse_different(&mult_table);
+        let den = inv_diff.denom();
+        let num = inv_diff.numer().norm();
+        assert_eq!(den * den / num, o.discriminant(&theta).abs());
+    }
+
+    #[test]
+    fn inverse_different_cubic() {
+        // Q(cbrt(-19))
+        let p = Polynomial::from_raw(vec![19.into(), 0.into(), 0.into(), 1.into()]);
+        let theta = Algebraic::new(p);
+        let o = crate::integral_basis::find_integral_basis(&theta);
+        let mult_table = o.get_mult_table(&theta);
+        // Because D(Q(cbrt(-19))) = -1083 = -3 * 19^2, inv_diff's norm should be 1/1083.
+        let inv_diff = FracIdeal::inverse_different(&mult_table);
+        let den = inv_diff.denom();
+        let num = inv_diff.numer().norm();
+        assert_eq!(den * den * den / num, o.discriminant(&theta).abs());
     }
 }
