@@ -8,24 +8,23 @@ use rust_number_theory::integral_basis;
 use rust_number_theory::polynomial::Polynomial;
 
 fn main() {
-    let p;
     let case_nr = 1;
-    if case_nr == 1 {
-        p = Polynomial::from_raw(vec![
+    let p = if case_nr == 1 {
+        Polynomial::from_raw(vec![
             5.into(),
             6.into(),
             (-7).into(),
             6.into(),
             (-7).into(),
             6.into(),
-        ]);
+        ])
     } else if case_nr == 2 {
-        p = Polynomial::from_raw(vec![1.into(), 9.into(), 0.into(), 1.into()]);
+        Polynomial::from_raw(vec![1.into(), 9.into(), 0.into(), 1.into()])
     } else if case_nr == 3 {
-        p = Polynomial::from_raw(vec![37.into(), 2.into(), 1.into()]);
+        Polynomial::from_raw(vec![37.into(), 2.into(), 1.into()])
     } else {
         panic!();
-    }
+    };
     let theta = Algebraic::new(p);
     find_integral_basis(&theta);
 }

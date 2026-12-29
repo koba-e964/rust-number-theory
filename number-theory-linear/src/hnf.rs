@@ -306,11 +306,8 @@ mod tests {
         // ker A is a 2-dimensional Z-module, spanned by e.g. {(-1 1 -1), (2 0 -5)}.
         // Whatever its "reduction" is, it has two rows, each of which A annihilates.
         assert_eq!(kern.0.len(), 2);
-        for i in 0..2 {
-            assert_eq!(
-                &kern.0[i][0] * 5 + &kern.0[i][1] * 7 + &kern.0[i][2] * 2,
-                0.into(),
-            );
+        for row in &kern.0 {
+            assert_eq!(&row[0] * 5 + &row[1] * 7 + &row[2] * 2, 0.into());
         }
     }
 }
