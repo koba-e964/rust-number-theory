@@ -7,6 +7,7 @@ publish = false
 rust-version = "1.85"
 
 [dependencies]
+number-theory-elementary = { path = "../number-theory-elementary" }
 number-theory-linear = { path = "../number-theory-linear" }
 number-theory-fields = { path = "../number-theory-fields" }
 num = "0.4"
