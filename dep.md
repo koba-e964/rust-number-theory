@@ -1,7 +1,7 @@
 ## Workspace crates
 
 - `number-theory-fields` depends on `number-theory-linear`. It owns the number field modules below, including `factorize` and the polynomial operations needed for prime decomposition.
-- `number-theory-class` depends on `number-theory-fields` and `number-theory-linear`. It owns `class/roots_of_unity`.
+- `number-theory-class` depends on `number-theory-fields`, `number-theory-linear`, and `number-theory-elementary`. It owns `class/roots_of_unity` and `class/factor_base`.
 - `rust-number-theory` re-exports the field modules and exposes `number-theory-class` as `class`. It retains the CLI, examples, `prime`, `ecm`, `ecm_parallel`, `perfect_power`, `inverse`, and `poly_z`, and depends on all four library crates.
 
 ## Module dependencies
@@ -45,5 +45,6 @@ Modules in a section below can depend on modules in sections above.
 - prime_decomp/simple
 - prime_decomp/bl
 
-## ideal class group
-- class
+## ideal class group and units
+- class/roots_of_unity
+- class/factor_base

@@ -193,6 +193,7 @@ name = "number-theory-class"
 version = "0.1.0"
 dependencies = [
  "num",
+ "number-theory-elementary",
  "number-theory-fields",
  "number-theory-linear",
 ]
