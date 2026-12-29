@@ -131,6 +131,10 @@ pub fn hnf_with_u(a: &[Vec<BigInt>]) -> (HNF, Vec<Vec<BigInt>>, usize) {
     for i in 0..n {
         u[i][i] = BigInt::one();
     }
+    if m == 0 {
+        // All n rows are zero, so every row of U belongs to the left kernel.
+        return (HNF(vec![]), u, n);
+    }
     for i in (0..m).rev() {
         loop {
             // Step 2: Row finished?
@@ -228,6 +232,16 @@ fn floor_div(a: &BigInt, b: &BigInt) -> BigInt {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn zero_columns_give_the_entire_left_kernel() {
+        let (hnf, kernel) = hnf_with_ker(&[vec![], vec![]]);
+        assert_eq!(hnf.dim(), 0);
+        assert_eq!(
+            kernel,
+            vec![vec![1.into(), 0.into()], vec![0.into(), 1.into()]]
+        );
+    }
+
     #[test]
     fn hnf_returns_nonnegative_matrix() {
         // 3 1
