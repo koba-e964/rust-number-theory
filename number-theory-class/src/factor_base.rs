@@ -2,12 +2,14 @@ use num::BigInt;
 use number_theory_elementary::primes;
 
 use number_theory_fields::{
+    mult_table::MultTable,
     prime_decomp::{decompose, PrimeIdealFactor},
     ring_of_integers::RingOfIntegers,
 };
 
 /// Decompositions of small rational primes, grouped in increasing prime order.
 pub struct FactorBase<'mul> {
+    pub(crate) table: &'mul MultTable,
     groups: Vec<(BigInt, Vec<PrimeIdealFactor<'mul>>)>,
 }
 
@@ -25,7 +27,10 @@ impl<'mul> FactorBase<'mul> {
                 (p, factors)
             })
             .collect();
-        Self { groups }
+        Self {
+            table: ring.mult_table(),
+            groups,
+        }
     }
 
     /// Number of columns in a relation matrix over this factor base.
