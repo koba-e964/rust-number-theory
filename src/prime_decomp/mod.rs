@@ -16,10 +16,7 @@ pub struct PrimeIdealFactor<'mul> {
 }
 
 /// Decomposes a positive rational prime `p` in the given ring of integers.
-///
-/// For primes dividing the index of Z[theta], the current bounded search
-/// may return (p) unsplit even when it is composite. In that case the
-/// norm exponent does not certify a residue field degree.
+/// The defining polynomial of the field generator must be monic.
 pub fn decompose<'mul>(ring: &'mul RingOfIntegers, p: &BigInt) -> Vec<PrimeIdealFactor<'mul>> {
     let theta = ring.theta();
     let int_basis = ring.order();
@@ -27,7 +24,7 @@ pub fn decompose<'mul>(ring: &'mul RingOfIntegers, p: &BigInt) -> Vec<PrimeIdeal
     let z_theta = order::trivial_order_monic(theta);
     let index = order::index(int_basis, &z_theta);
     let factors = if index % p == BigInt::zero() {
-        bl::decompose(theta, int_basis, mult_table, p)
+        bl::decompose(mult_table, p)
     } else {
         simple::decompose(theta, int_basis, mult_table, p)
     };
@@ -98,6 +95,54 @@ mod tests {
         // 2 is inert in Q(sqrt(5)) and divides the index of Z[sqrt(5)].
         let theta = Algebraic::new(Polynomial::from_raw(vec![(-5).into(), 0.into(), 1.into()]));
         check_decomposition(theta, 2.into(), &[(1, 2)]);
+    }
+
+    #[test]
+    fn split_prime_above_the_old_enumeration_limit() {
+        // theta = 449i has index 449 in Z[i]. 449 = (20 + 7i)(20 - 7i).
+        let theta = Algebraic::new(Polynomial::from_raw(vec![
+            201601.into(),
+            0.into(),
+            1.into(),
+        ]));
+        check_decomposition(theta, 449.into(), &[(1, 1), (1, 1)]);
+    }
+
+    #[test]
+    fn more_primes_than_residue_values() {
+        // Dedekind's cubic: three distinct primes above 2.
+        let theta = Algebraic::new(Polynomial::from_raw(vec![
+            8.into(),
+            (-2).into(),
+            1.into(),
+            1.into(),
+        ]));
+        check_decomposition(theta, 2.into(), &[(1, 1), (1, 1), (1, 1)]);
+    }
+
+    #[test]
+    fn ramification_index_larger_than_characteristic() {
+        // theta = 2 * cbrt(2). One Frobenius step cannot kill all nilpotents.
+        let theta = Algebraic::new(Polynomial::from_raw(vec![
+            (-16).into(),
+            0.into(),
+            0.into(),
+            1.into(),
+        ]));
+        check_decomposition(theta, 2.into(), &[(3, 1)]);
+    }
+
+    #[test]
+    fn split_into_two_quadratic_residue_fields() {
+        // theta = 3 * zeta_8. The order of 3 modulo 8 is two.
+        let theta = Algebraic::new(Polynomial::from_raw(vec![
+            81.into(),
+            0.into(),
+            0.into(),
+            0.into(),
+            1.into(),
+        ]));
+        check_decomposition(theta, 3.into(), &[(1, 2), (1, 2)]);
     }
 
     #[test]
