@@ -1,0 +1,13 @@
+[package]
+name = "number-theory-fields"
+version = "0.1.0"
+authors = ["koba-e964 <3303362+koba-e964@users.noreply.github.com>"]
+edition = "2021"
+publish = false
+rust-version = "1.85"
+
+[dependencies]
+number-theory-linear = { path = "../number-theory-linear" }
+num = { version = "0.4", features = ["rand", "serde"] }
+rand = "0.8"
+serde = { version = "1", features = ["derive"] }

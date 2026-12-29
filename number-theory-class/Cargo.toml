@@ -1,0 +1,12 @@
+[package]
+name = "number-theory-class"
+version = "0.1.0"
+authors = ["koba-e964 <3303362+koba-e964@users.noreply.github.com>"]
+edition = "2021"
+publish = false
+rust-version = "1.85"
+
+[dependencies]
+number-theory-linear = { path = "../number-theory-linear" }
+number-theory-fields = { path = "../number-theory-fields" }
+num = "0.4"
