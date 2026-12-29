@@ -2,6 +2,7 @@ use std::convert::TryInto;
 
 use num::{BigInt, BigRational, One, Zero};
 
+use super::power_of_p_exponent;
 use crate::{
     algebraic::Algebraic, ideal::Ideal, mult_table::MultTable, order::Order, poly_mod,
     polynomial::Polynomial, prime::is_prime,
@@ -14,23 +15,6 @@ use crate::{
 //   * Algorithm 6.2.5: multiplication in O/pO (not currently implemented verbatim here).
 // - For background on factoring pO_K and ramification exponents:
 //   * Marcus, "Number Fields", Springer (1977), Chapter 4.
-
-fn is_power_of_p(x: &BigInt, p: &BigInt) -> Option<usize> {
-    if x <= &BigInt::zero() || p <= &BigInt::one() {
-        return None;
-    }
-    let mut t = x.clone();
-    let mut e = 0usize;
-    while &t % p == BigInt::zero() {
-        t /= p;
-        e += 1;
-    }
-    if t.is_one() {
-        Some(e)
-    } else {
-        None
-    }
-}
 
 fn search_decomposition<'mul>(
     candidates: &[Ideal<'mul>],
@@ -136,7 +120,7 @@ fn fallback_decompose<'mul>(
         if norm.is_one() || cand == *pz {
             continue;
         }
-        if is_power_of_p(&norm, p).is_none() {
+        if power_of_p_exponent(&norm, p).is_none() {
             continue;
         }
         if !candidates.contains(&cand) {
@@ -170,7 +154,7 @@ fn fallback_decompose<'mul>(
     for (ideal, e) in out {
         let norm = ideal.norm();
         let mut split = None::<Vec<Ideal<'mul>>>;
-        if let Some(f) = is_power_of_p(&norm, p) {
+        if let Some(f) = power_of_p_exponent(&norm, p) {
             if f > 1 && !norm_p_candidates.is_empty() {
                 split = split_into_norm_p(&ideal, &norm_p_candidates, f);
             }

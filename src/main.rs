@@ -4,6 +4,7 @@ use num::ToPrimitive;
 use rust_number_theory::poly_mod::factorize_mod_p;
 use rust_number_theory::poly_z;
 use rust_number_theory::prime_decomp::decompose;
+use rust_number_theory::ring_of_integers::RingOfIntegers;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::fs;
@@ -288,17 +289,14 @@ fn main() {
                 modulus: BigIntBridge,
                 factors: Vec<Factor>,
             }
+            let ring = RingOfIntegers::new(Algebraic::new(polynomial));
             let mut data = vec![];
             for p in primes {
                 let mut factors = vec![];
-                let theta = Algebraic::new(polynomial.clone());
-                let int_basis = integral_basis::find_integral_basis(&theta);
-                let mult_table = int_basis.get_mult_table(&theta);
-                let result = decompose(&theta, &int_basis, &mult_table, &p);
-                for (id, e) in result {
+                for factor in decompose(&ring, &p) {
                     factors.push(Factor {
-                        norm: id.norm().into(),
-                        e,
+                        norm: factor.ideal.norm().into(),
+                        e: factor.ramification_index,
                     });
                 }
                 data.push(FactorizationData {

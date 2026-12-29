@@ -1,108 +1,115 @@
-use num::BigInt;
+use num::{BigInt, One, Zero};
 
-use num::Zero;
+use crate::{ideal::Ideal, order, ring_of_integers::RingOfIntegers};
 
-use crate::{
-    algebraic::Algebraic,
-    ideal::Ideal,
-    mult_table::MultTable,
-    order::{self, Order},
-};
-
-/// Buchmann-Lenstra's algorithm for prime decomposition.
 mod bl;
 mod simple;
 
-// Decompose a prime into prime ideals in Z_Q(theta).
-pub fn decompose<'mul>(
-    theta: &Algebraic,
-    int_basis: &Order,
-    mult_table: &'mul MultTable,
-    p: &BigInt,
-) -> Vec<(Ideal<'mul>, usize)> {
+/// A factor P^e of pO_K, with N(P) = p^f.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PrimeIdealFactor<'mul> {
+    pub ideal: Ideal<'mul>,
+    /// The exponent e of P in pO_K.
+    pub ramification_index: usize,
+    /// The degree f of the residue field over F_p.
+    pub residue_degree: usize,
+}
+
+/// Decomposes a positive rational prime `p` in the given ring of integers.
+///
+/// For primes dividing the index of Z[theta], the current bounded search
+/// may return (p) unsplit even when it is composite. In that case the
+/// norm exponent does not certify a residue field degree.
+pub fn decompose<'mul>(ring: &'mul RingOfIntegers, p: &BigInt) -> Vec<PrimeIdealFactor<'mul>> {
+    let theta = ring.theta();
+    let int_basis = ring.order();
+    let mult_table = ring.mult_table();
     let z_theta = order::trivial_order_monic(theta);
     let index = order::index(int_basis, &z_theta);
-    if index % p == BigInt::zero() {
+    let factors = if index % p == BigInt::zero() {
         bl::decompose(theta, int_basis, mult_table, p)
     } else {
         simple::decompose(theta, int_basis, mult_table, p)
+    };
+    factors
+        .into_iter()
+        .map(|(ideal, ramification_index)| {
+            let residue_degree = power_of_p_exponent(&ideal.norm(), p)
+                .expect("the norm of an ideal above p must be a power of p");
+            PrimeIdealFactor {
+                ideal,
+                ramification_index,
+                residue_degree,
+            }
+        })
+        .collect()
+}
+
+fn power_of_p_exponent(x: &BigInt, p: &BigInt) -> Option<usize> {
+    if x <= &BigInt::zero() || p <= &BigInt::one() {
+        return None;
+    }
+    let mut t = x.clone();
+    let mut e = 0usize;
+    while &t % p == BigInt::zero() {
+        t /= p;
+        e += 1;
+    }
+    if t.is_one() {
+        Some(e)
+    } else {
+        None
     }
 }
 
 #[cfg(test)]
 mod tests {
+    use super::*;
+    use crate::{algebraic::Algebraic, polynomial::Polynomial};
     use num::traits::Pow;
 
-    use crate::{integral_basis, polynomial::Polynomial};
-
-    use super::*;
-
-    fn p_ideal<'mul>(p: &BigInt, mult_table: &'mul MultTable) -> Ideal<'mul> {
-        let mut pelem = vec![BigInt::from(0); mult_table.deg()];
-        pelem[0] = p.clone();
-        Ideal::principal(&pelem, mult_table)
-    }
-
-    fn is_power_of_p(mut x: BigInt, p: &BigInt) -> bool {
-        if x <= BigInt::from(0) {
-            return false;
-        }
-        while &x % p == BigInt::from(0) {
-            x /= p;
-        }
-        x == BigInt::from(1)
-    }
-
-    fn product_from_decomposition<'mul>(factors: &[(Ideal<'mul>, usize)]) -> Ideal<'mul> {
-        assert!(!factors.is_empty());
-        let mut result = factors[0].0.clone();
-        for _ in 1..factors[0].1 {
-            result = &result * &factors[0].0;
-        }
-        for (ideal, e) in factors.iter().skip(1) {
-            for _ in 0..*e {
-                result = &result * ideal;
+    fn check_decomposition(theta: Algebraic, p: BigInt, expected: &[(usize, usize)]) {
+        let ring = RingOfIntegers::new(theta);
+        let factors = decompose(&ring, &p);
+        let mut degrees = vec![];
+        let mut elem = vec![BigInt::zero(); ring.order().deg()];
+        elem[0] = BigInt::one();
+        let mut product = Ideal::principal(&elem, ring.mult_table());
+        let mut total_degree = 0;
+        for factor in factors {
+            let e = factor.ramification_index;
+            let f = factor.residue_degree;
+            degrees.push((e, f));
+            total_degree += e * f;
+            assert_eq!(factor.ideal.norm(), p.clone().pow(f));
+            for _ in 0..e {
+                product = &product * &factor.ideal;
             }
         }
-        result
+        degrees.sort_unstable();
+        assert_eq!(degrees, expected);
+        assert_eq!(total_degree, ring.order().deg());
+        elem[0] = p;
+        assert_eq!(product, Ideal::principal(&elem, ring.mult_table()));
     }
 
     #[test]
     fn decompose_dispatches_to_bl_for_index_dividing_prime() {
-        // Q(sqrt(5)): Z_K = Z[(1 + sqrt(5)) / 2], so (Z_K : Z[sqrt(5)]) = 2.
+        // 2 is inert in Q(sqrt(5)) and divides the index of Z[sqrt(5)].
         let theta = Algebraic::new(Polynomial::from_raw(vec![(-5).into(), 0.into(), 1.into()]));
-        let int_basis = integral_basis::find_integral_basis(&theta);
-        let mult_table = int_basis.get_mult_table(&theta);
-        let p: BigInt = 2.into();
-        let result = decompose(&theta, &int_basis, &mult_table, &p);
-        assert!(!result.is_empty());
-        let mut total: BigInt = 1.into();
-        for (ideal, e) in &result {
-            assert!(*e > 0);
-            assert!(is_power_of_p(ideal.norm(), &p));
-            total *= ideal.norm().pow(*e);
-        }
-        assert_eq!(total, p.clone().pow(2usize));
-        let lhs = product_from_decomposition(&result);
-        let rhs = p_ideal(&p, &mult_table);
-        assert_eq!(lhs, rhs);
+        check_decomposition(theta, 2.into(), &[(1, 2)]);
     }
 
     #[test]
     fn decompose_dispatches_to_simple_for_non_dividing_prime() {
         let theta = Algebraic::new(Polynomial::from_raw(vec![(-5).into(), 0.into(), 1.into()]));
-        let int_basis = integral_basis::find_integral_basis(&theta);
-        let mult_table = int_basis.get_mult_table(&theta);
-        let p: BigInt = 3.into();
-        let result = decompose(&theta, &int_basis, &mult_table, &p);
-        assert_eq!(result.len(), 1);
-        let (ideal, e) = &result[0];
-        assert_eq!(*e, 1);
-        assert_eq!(ideal.norm(), p.clone().pow(theta.deg()));
-        assert!(is_power_of_p(ideal.norm(), &p));
-        let lhs = product_from_decomposition(&result);
-        let rhs = p_ideal(&p, &mult_table);
-        assert_eq!(lhs, rhs);
+        check_decomposition(theta, 3.into(), &[(1, 2)]);
+    }
+
+    #[test]
+    fn decompose_ramified_prime() {
+        let theta = Algebraic::new(Polynomial::from_raw(vec![(-5).into(), 0.into(), 1.into()]));
+        check_decomposition(theta, 5.into(), &[(2, 1)]);
     }
 
     #[test]
@@ -113,21 +120,6 @@ mod tests {
             0.into(),
             1.into(),
         ]));
-        let int_basis = integral_basis::find_integral_basis(&theta);
-        let mult_table = int_basis.get_mult_table(&theta);
-        let p: BigInt = 3.into();
-        let result = decompose(&theta, &int_basis, &mult_table, &p);
-        assert_eq!(result.len(), 2);
-        for (ideal, _) in &result {
-            assert_eq!(ideal.norm(), 3.into());
-            assert!(is_power_of_p(ideal.norm(), &p));
-        }
-        let mut exponents = result.into_iter().map(|(_, e)| e).collect::<Vec<_>>();
-        exponents.sort();
-        assert_eq!(exponents, vec![1, 2]);
-        let result = decompose(&theta, &int_basis, &mult_table, &p);
-        let lhs = product_from_decomposition(&result);
-        let rhs = p_ideal(&p, &mult_table);
-        assert_eq!(lhs, rhs);
+        check_decomposition(theta, 3.into(), &[(1, 1), (2, 1)]);
     }
 }

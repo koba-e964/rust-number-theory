@@ -3,18 +3,17 @@ use std::time::Instant;
 
 use num::BigInt;
 use rust_number_theory::{
-    algebraic::Algebraic, integral_basis, polynomial::Polynomial, prime_decomp::decompose,
+    algebraic::Algebraic, polynomial::Polynomial, prime_decomp::decompose,
+    ring_of_integers::RingOfIntegers,
 };
 
 fn run_case(name: &str, poly: Polynomial<BigInt>, p: BigInt, iterations: usize) {
-    let theta = Algebraic::new(poly);
-    let int_basis = integral_basis::find_integral_basis(&theta);
-    let mult_table = int_basis.get_mult_table(&theta);
+    let ring = RingOfIntegers::new(Algebraic::new(poly));
     let mut samples_ns = Vec::with_capacity(iterations);
 
     for _ in 0..iterations {
         let start = Instant::now();
-        let result = decompose(&theta, &int_basis, &mult_table, &p);
+        let result = decompose(&ring, &p);
         black_box(result);
         samples_ns.push(start.elapsed().as_nanos() as f64);
     }
