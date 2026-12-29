@@ -51,3 +51,6 @@ Modules in a section below can depend on modules in sections above.
 
 ## principal ideal relations
 - class/relations
+
+## unit candidates
+- class/unit_group
