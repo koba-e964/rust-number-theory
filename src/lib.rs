@@ -21,3 +21,4 @@ pub mod prime;
 /// Decomposition of rational primes into prime ideals in number fields.
 pub mod prime_decomp;
 pub mod resultant;
+pub mod ring_of_integers;

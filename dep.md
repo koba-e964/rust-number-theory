@@ -24,6 +24,9 @@ Modules in a section below can depend on modules in sections above.
 - ideal
 - integral_basis
 
+## ring of integers
+- ring_of_integers
+
 ## factorization of polynomials
 - poly_mod - poly_mod/prim
 - poly_z
