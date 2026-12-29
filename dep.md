@@ -47,6 +47,7 @@ Modules in a section below can depend on modules in sections above.
 
 ## ideal class group and units
 - class/roots_of_unity
+- class/regulator
 - class/factor_base
 
 ## principal ideal relations
