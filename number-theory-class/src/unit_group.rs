@@ -1,10 +1,13 @@
 //! Recover units from dependencies between principal ideal relations.
 
 use num::{BigInt, Integer, One, Signed, Zero};
-use number_theory_fields::mult_table::MultTable;
+use number_theory_fields::{mult_table::MultTable, ring_of_integers::RingOfIntegers};
 use number_theory_linear::hnf::{hnf_with_ker, HNF};
 
-use crate::{factor_base::FactorBase, relations::Relation};
+use crate::{
+    factor_base::FactorBase,
+    relations::{Relation, RelationError},
+};
 
 #[derive(Debug)]
 pub struct ReducedRelations {
@@ -17,9 +20,62 @@ pub struct ReducedRelations {
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum UnitError {
+    Collection(RelationError),
     InvalidRelation { row: usize },
     NonIntegral { kernel_row: usize },
     NotUnit { kernel_row: usize },
+}
+
+/// Find verified units in integral basis coordinates. The defining polynomial
+/// of the field generator must be monic.
+///
+/// The factor base includes rational primes up to `prime_bound`. In addition to
+/// the rational prime relations, try at most `max_candidates` elements of the
+/// form a + b w_i, where w_i runs over the nonconstant integral basis vectors.
+/// Pairs with b > 0 and gcd(a, b) = 1 are visited by increasing |a| + b.
+///
+/// The result may be empty, contain repetitions or torsion, or generate only
+/// a subgroup. Use [`FactorBase::collect_relations`] and [`FactorBase::reduce_relations`]
+/// to supply a different search range or inspect the relation matrix.
+///
+/// ```
+/// use number_theory_class::unit_group::unit_candidates;
+/// use number_theory_fields::{
+///     algebraic::Algebraic, polynomial::Polynomial, ring_of_integers::RingOfIntegers,
+/// };
+///
+/// let poly = Polynomial::from_raw(vec![(-2).into(), 0.into(), 1.into()]);
+/// let ring = RingOfIntegers::new(Algebraic::new(poly));
+/// let units = unit_candidates(&ring, 2, 3).unwrap();
+/// assert!(units.iter().any(|u| ring.mult_table().norm(u) == (-1).into()));
+/// ```
+pub fn unit_candidates(
+    ring: &RingOfIntegers,
+    prime_bound: usize,
+    max_candidates: usize,
+) -> Result<Vec<Vec<BigInt>>, UnitError> {
+    let degree = ring.order().deg();
+    if degree < 2 || max_candidates == 0 {
+        return Ok(Vec::new());
+    }
+    let base = FactorBase::new(ring, prime_bound);
+    let candidates = (1_i64..).flat_map(|height| {
+        (1 - height..height)
+            .filter(move |a| a.gcd(&height) == 1)
+            .flat_map(move |a| {
+                let b = height - a.abs();
+                (1..degree).map(move |i| {
+                    let mut coords = vec![BigInt::zero(); degree];
+                    coords[0] = a.into();
+                    coords[i] = b.into();
+                    coords
+                })
+            })
+    });
+    let relations = base
+        .collect_relations(candidates, max_candidates, 0)
+        .map_err(UnitError::Collection)?;
+    Ok(base.reduce_relations(&relations)?.unit_candidates)
 }
 
 impl FactorBase<'_> {
@@ -111,6 +167,36 @@ mod tests {
             0.into(),
             1.into(),
         ])))
+    }
+
+    #[test]
+    fn bounded_search_stops_before_the_first_unit() {
+        let ring = quadratic_ring(-2);
+        // With no primes in the base, only units give relations.
+        // sqrt(2) is not a unit, but -1 + sqrt(2) is.
+        assert!(unit_candidates(&ring, 1, 0).unwrap().is_empty());
+        assert!(unit_candidates(&ring, 1, 1).unwrap().is_empty());
+        let units = unit_candidates(&ring, 1, 2).unwrap();
+        assert_eq!(units.len(), 1);
+        assert_eq!(ring.mult_table().norm(&units[0]), (-1).into());
+    }
+
+    #[test]
+    fn finds_a_nontrivial_unit_in_the_manual_cubic_example() {
+        let poly = Polynomial::from_raw(vec![(-7).into(), 0.into(), 0.into(), 1.into()]);
+        let ring = RingOfIntegers::new(Algebraic::new(poly));
+        let units = unit_candidates(&ring, 13, 24).unwrap();
+        assert!(units.iter().any(|u| u[1..].iter().any(|x| !x.is_zero())));
+        for unit in units {
+            assert!(ring.mult_table().norm(&unit).abs().is_one());
+        }
+    }
+
+    #[test]
+    fn degree_one_has_no_nonconstant_search_directions() {
+        let poly = Polynomial::from_raw(vec![1.into(), 1.into()]);
+        let ring = RingOfIntegers::new(Algebraic::new(poly));
+        assert!(unit_candidates(&ring, 5, 10).unwrap().is_empty());
     }
 
     #[test]
