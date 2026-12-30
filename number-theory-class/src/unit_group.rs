@@ -5,12 +5,14 @@ mod heuristic;
 mod precise;
 mod saturation;
 mod search;
+mod verification;
 pub use crate::logarithm::LogInterval;
 pub use basis::{unit_subgroup_basis, BasisError};
 pub use heuristic::{heuristic_unit_group, HeuristicUnitGroup, UnitGroupError};
 pub use precise::{PreciseLogEmbeddings, PrecisionError};
 pub use saturation::{p_saturate, SaturatedBasis, SaturationError};
 pub use search::{search_unit_basis, SearchError};
+pub use verification::{verify_unit_group, Inconclusive, Proof, Verification, VerificationError};
 
 use num::{BigInt, Integer, One, Signed, Zero};
 use number_theory_fields::{mult_table::MultTable, ring_of_integers::RingOfIntegers};

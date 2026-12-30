@@ -18,6 +18,7 @@ pub enum ClassGroupKind {
 #[derive(Debug, PartialEq, Eq)]
 pub enum FormulaError {
     CutoffBelow69,
+    CutoffOverflow,
     NonMonicPolynomial,
     InvalidTorsionOrder,
 }
@@ -174,6 +175,24 @@ impl PrimeSum {
             upper * scale / &self.log_triple.lower,
         )
     }
+}
+
+/// Double X from 69 until the analytic error is at most 0.30, leaving
+/// margin below log(2)/2 for interval rounding. No prime decompositions
+/// are needed to choose X. The final verification still checks the bounds.
+pub fn automatic_cutoff(ring: &RingOfIntegers) -> Result<usize, FormulaError> {
+    let n = ring.order().deg();
+    let mut x: usize = 69;
+    if n == 1 {
+        return Ok(x);
+    }
+    let log = BinaryLog::new(BITS);
+    let disc = ring.order().discriminant(ring.theta()).abs();
+    let log_disc = log.bounds(Q::from_integer(disc));
+    while error_bound(n, x, &log, &log_disc) > Q::new(3.into(), 10.into()) {
+        x = x.checked_mul(2).ok_or(FormulaError::CutoffOverflow)?;
+    }
+    Ok(x)
 }
 
 /// Enclose the log residue and obtain ordinary or narrow class number

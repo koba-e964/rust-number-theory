@@ -78,3 +78,6 @@ Modules in a section below can depend on modules in sections above.
 
 ## heuristic unit group
 - class/unit_group/heuristic
+
+## unit and class group verification
+- class/unit_group/verification

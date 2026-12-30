@@ -114,6 +114,14 @@ impl<'ring> PreciseLogEmbeddings<'ring> {
             .collect()
     }
 
+    /// Weighted logarithms of a single nonzero integral element.
+    pub fn element_logs(&self, element: &[BigInt]) -> Result<Vec<LogInterval>, PrecisionError> {
+        if element.len() != self.ring.order().deg() || element.iter().all(Zero::is_zero) {
+            return Err(PrecisionError::InvalidElement);
+        }
+        self.product_logs(&[(element, BigInt::one())])
+    }
+
     /// Enclose the sum of signed powers times log absolute values without
     /// expanding the product. Complex places have weight two. This does
     /// not verify the ideal relations or certify that the product is a unit.
@@ -125,6 +133,13 @@ impl<'ring> PreciseLogEmbeddings<'ring> {
         if !std::ptr::eq(self.ring.mult_table(), candidate.table) {
             return Err(PrecisionError::IncompatibleRing);
         }
+        self.product_logs(candidate.factors())
+    }
+
+    fn product_logs(
+        &self,
+        factors: &[(&[BigInt], BigInt)],
+    ) -> Result<Vec<LogInterval>, PrecisionError> {
         let mut sums = self
             .roots
             .iter()
@@ -133,7 +148,7 @@ impl<'ring> PreciseLogEmbeddings<'ring> {
                 upper: Q::zero(),
             })
             .collect::<Vec<_>>();
-        for (generator, exponent) in candidate.factors() {
+        for (generator, exponent) in factors {
             let coefficients = self.coefficients(generator);
             for (i, (root, sum)) in self.roots.iter().zip(&mut sums).enumerate() {
                 let (lo, hi) = magnitude_squared(&coefficients, root, &self.radius)

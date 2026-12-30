@@ -90,9 +90,32 @@ are strings to preserve exact values such as `"1/2"` and large integers.
 The order, rank and approximate `subgroup_regulator` are JSON numbers.
 Errors go to standard error and set a nonzero exit status.
 
+### Verify units and class numbers
+
+```sh
+cargo run --example unit_group -- --verify 2 3 -2 0 1
+cargo run --example unit_group -- --verify --json 13 24 -3 0 1
+cargo run --example unit_group -- --cutoff 1024 2 0 5 0 1
+```
+
+The optional verification step reports the proof status of the unit group,
+ordinary class number and narrow class number separately. `Unconditional`
+uses exact checks. `UnderGRH` assumes GRH for K and Q. `Inconclusive` leaves
+the corresponding claim open. Unverified class numbers are null in JSON.
+Use `--cutoff X` to override automatic selection and enable verification.
+
+For a generating factor base, the relation index h′ is a multiple of h.
+The verifier encloses the regulator R′ from the supplied units and checks
+their torsion generator has exact order w′. The ratio of h′R′/w′ to hR/w
+is a positive integer. Overlapping bounds excluding a ratio of two or more
+prove completeness under GRH. Ordinary class number one follows unconditionally
+when the generating base has relation index one. The narrow class number
+also uses the rank of the real signs. The verifier does not compute the
+structure of the narrow class group.
+
 ### Ordinary and narrow class number formulas
 
-The first argument is the prime-power cutoff X (at least 69). The rest
+The first argument is `auto` or the prime-power cutoff X (at least 69). The rest
 are the same arguments as for `unit_group`.
 
 ```sh

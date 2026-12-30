@@ -3,7 +3,9 @@
 mod unit_input;
 
 use rust_number_theory::class::factor_base::{verify_generation_for_bound, GenerationCheck};
-use rust_number_theory::class::unit_group::{heuristic_unit_group, SearchError, UnitGroupError};
+use rust_number_theory::class::unit_group::{
+    heuristic_unit_group, verify_unit_group, Proof, SearchError, UnitGroupError, Verification,
+};
 use rust_number_theory::{class::unit_group::HeuristicUnitGroup, ring_of_integers::RingOfIntegers};
 use serde_json::{json, Value};
 use std::process::ExitCode;
@@ -67,10 +69,73 @@ fn json_output(
     })
 }
 
+fn proof_name(proof: Proof) -> &'static str {
+    match proof {
+        Proof::Unconditional => "Unconditional",
+        Proof::UnderGrh => "UnderGRH",
+        Proof::Inconclusive => "Inconclusive",
+    }
+}
+
+fn verification_json(result: &Verification) -> Value {
+    let number = |(n, proof): &(num::BigInt, Proof)| {
+        json!({
+            "value": n.to_string(), "proof": proof_name(*proof),
+        })
+    };
+    json!({
+        "units": proof_name(result.units),
+        "class_number": result.class_number.as_ref().map(number),
+        "narrow_class_number": result.narrow_class_number.as_ref().map(number),
+        "signature_rank": result.signature_rank,
+        "relation_index": result.relation_index.as_ref().map(ToString::to_string),
+        "cutoff": result.cutoff,
+        "inconclusive": result.inconclusive.map(|why| format!("{why:?}")),
+    })
+}
+
+fn print_verification(result: &Verification) {
+    println!("Unit group completeness: {}", proof_name(result.units));
+    if let Some(x) = result.cutoff {
+        println!("Analytic comparison assumes GRH for K and Q (X = {x})");
+    }
+    for (label, number) in [
+        ("Ordinary", &result.class_number),
+        ("Narrow", &result.narrow_class_number),
+    ] {
+        match number {
+            Some((n, proof)) => println!("{label} class number: {n} ({})", proof_name(*proof)),
+            None => println!("{label} class number: Inconclusive"),
+        }
+    }
+    if let Some(reason) = result.inconclusive {
+        println!("Unresolved check: {reason:?}");
+    }
+}
+
 fn run() -> Result<(), String> {
     let mut args = std::env::args().skip(1).peekable();
-    let emit_json = args.next_if(|arg| arg == "--json").is_some();
-    let (ring, prime_bound, max_candidates) = unit_input::parse("unit_group [--json]", args)?;
+    let mut emit_json = false;
+    let mut verify = false;
+    let mut cutoff = None;
+    while let Some(arg) = args.next_if(|s| s.starts_with("--")) {
+        match arg.as_str() {
+            "--json" => emit_json = true,
+            "--verify" => verify = true,
+            "--cutoff" => {
+                verify = true;
+                cutoff = Some(
+                    args.next()
+                        .and_then(|s| s.parse::<usize>().ok())
+                        .filter(|&x| x >= 69)
+                        .ok_or("Expected --cutoff X with X >= 69")?,
+                );
+            }
+            _ => return Err(format!("Unknown option: {arg}")),
+        }
+    }
+    let (ring, prime_bound, max_candidates) =
+        unit_input::parse("unit_group [--json] [--verify] [--cutoff X]", args)?;
     let group =
         heuristic_unit_group(&ring, prime_bound, max_candidates).map_err(|error| match error {
             UnitGroupError::Search(SearchError::InsufficientRank { found, required }) => format!(
@@ -79,13 +144,36 @@ fn run() -> Result<(), String> {
             _ => format!("Unit group computation failed: {error:?}"),
         })?;
 
-    let check = verify_generation_for_bound(&ring, prime_bound, MAX_EXTRA_PRIMES);
+    let verification = if verify {
+        Some(
+            verify_unit_group(&ring, &group, prime_bound, max_candidates, cutoff)
+                .map_err(|error| format!("Verification failed: {error:?}"))?,
+        )
+    } else {
+        None
+    };
+    let fallback;
+    let check = if let Some(result) = &verification {
+        &result.generation
+    } else {
+        fallback = verify_generation_for_bound(&ring, prime_bound, MAX_EXTRA_PRIMES);
+        &fallback
+    };
     if emit_json {
-        println!("{}", json_output(&ring, &group, &check));
+        let mut output = json_output(&ring, &group, check);
+        if let Some(result) = &verification {
+            output["heuristic"] = json!(result.units == Proof::Inconclusive);
+            output["verification"] = verification_json(result);
+        }
+        println!("{output}");
         return Ok(());
     }
 
-    println!("Heuristic unit group (completeness unverified)");
+    if let Some(result) = &verification {
+        print_verification(result);
+    } else {
+        println!("Heuristic unit group (completeness unverified)");
+    }
     print!("Factor base generation (ordinary class group): ");
     match check {
         GenerationCheck::Proven { norm_bound } =>
@@ -157,4 +245,23 @@ fn generation_json_preserves_inconclusive_and_budget_details() {
         generation_json(&verify_generation_for_bound(&ring, bound, 0)),
         json!({"status":"SearchLimit", "norm_bound":"2", "next_prime":"2"})
     );
+}
+
+#[test]
+fn verification_json_separates_unit_and_class_number_proofs() {
+    let args = ["2", "0", "5", "0", "1"].into_iter().map(String::from);
+    let (ring, bound, limit) = unit_input::parse("unit_group", args).unwrap();
+    let group = heuristic_unit_group(&ring, bound, limit).unwrap();
+    let result = verify_unit_group(&ring, &group, bound, limit, Some(1024)).unwrap();
+    let json = verification_json(&result);
+    assert_eq!(json["units"], "Unconditional");
+    assert_eq!(
+        json["class_number"],
+        json!({"value":"2", "proof":"UnderGRH"})
+    );
+    assert_eq!(json["cutoff"], 1024);
+    let missing = verify_unit_group(&ring, &group, 0, limit, None).unwrap();
+    let json = verification_json(&missing);
+    assert_eq!(json["inconclusive"], "FactorBaseGeneration");
+    assert!(json["class_number"].is_null());
 }

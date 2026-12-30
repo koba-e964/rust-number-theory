@@ -5,7 +5,7 @@ mod unit_input;
 
 use num::{BigRational, Signed};
 use rust_number_theory::class::{
-    class_number::{grh_estimate, ClassGroupKind},
+    class_number::{automatic_cutoff, grh_estimate, ClassGroupKind},
     unit_group::{heuristic_unit_group, PreciseLogEmbeddings},
 };
 use std::process::ExitCode;
@@ -22,12 +22,18 @@ fn decimal(value: &BigRational, upper: bool) -> String {
 
 fn run() -> Result<(), String> {
     let mut args = std::env::args().skip(1);
-    let cutoff = args
-        .next()
-        .and_then(|arg| arg.parse::<usize>().ok())
-        .filter(|&x| x >= 69)
-        .ok_or("Usage: class_number_formula X PRIME_BOUND MAX_CANDIDATES C0 ... CN (X >= 69)")?;
-    let (ring, prime_bound, limit) = unit_input::parse("class_number_formula X", args)?;
+    let usage =
+        "Usage: class_number_formula (auto|X) PRIME_BOUND MAX_CANDIDATES C0 ... CN (X >= 69)";
+    let arg = args.next().ok_or(usage)?;
+    let (ring, prime_bound, limit) = unit_input::parse("class_number_formula (auto|X)", args)?;
+    let cutoff = if arg == "auto" {
+        automatic_cutoff(&ring).map_err(|e| format!("Cutoff selection failed: {e:?}"))?
+    } else {
+        arg.parse::<usize>()
+            .ok()
+            .filter(|&x| x >= 69)
+            .ok_or(usage)?
+    };
     let group = heuristic_unit_group(&ring, prime_bound, limit)
         .map_err(|e| format!("Unit search failed: {e:?}"))?;
     let embeddings =
