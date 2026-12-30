@@ -171,6 +171,69 @@ impl SparseMatrix {
         }
         solutions
     }
+
+    /// Find independent right-kernel vectors whose selected column tags XOR to zero.
+    /// Each result lists its set columns in ascending order. One randomized trial
+    /// uses up to 64 ordinary kernel vectors and returns at most `limit` results.
+    /// A short result does not certify the dimension of the constrained kernel.
+    ///
+    /// # Panics
+    ///
+    /// Panics if `tags` does not contain exactly one entry per matrix column.
+    pub fn right_kernel_with_xor(
+        &self,
+        tags: &[u32],
+        limit: usize,
+        rng: &mut impl Rng,
+    ) -> Vec<Vec<usize>> {
+        assert_eq!(tags.len(), self.cols, "expected one tag per matrix column");
+        if limit == 0 || self.cols == 0 {
+            return Vec::new();
+        }
+
+        let count = limit.saturating_add(u32::BITS as usize).min(WIDTH);
+        let candidates = self.right_kernel(count, rng);
+        let mut lanes_by_column = vec![0u64; self.cols];
+        let mut pivots = [None; u32::BITS as usize];
+        let mut solutions = Vec::new();
+        for (lane, columns) in candidates.into_iter().enumerate() {
+            let mut combination = 1u64 << lane;
+            let mut tag = 0;
+            for j in columns {
+                tag ^= tags[j];
+                lanes_by_column[j] |= combination;
+            }
+
+            // Apply each pivot operation to both the tag and its coefficients
+            // in the independent kernel basis. A dependency retains its new
+            // lane, so the recovered vectors are also independent.
+            while tag != 0 {
+                let pivot = &mut pivots[tag.trailing_zeros() as usize];
+                if let Some((pivot_tag, pivot_lanes)) = *pivot {
+                    tag ^= pivot_tag;
+                    combination ^= pivot_lanes;
+                } else {
+                    *pivot = Some((tag, combination));
+                    break;
+                }
+            }
+            if tag == 0 {
+                solutions.push(
+                    lanes_by_column
+                        .iter()
+                        .enumerate()
+                        .filter_map(|(j, lanes)| {
+                            ((lanes & combination).count_ones() % 2 == 1).then_some(j)
+                        })
+                        .collect(),
+                );
+                if solutions.len() == limit {
+                    break;
+                }
+            }
+        }
+        solutions
+    }
 }
 
 fn transpose(rows: [u64; WIDTH]) -> [u64; WIDTH] {
@@ -309,6 +372,61 @@ mod tests {
             assert!(bits.iter().any(|&b| b));
             assert!((0..n).all(|i| !(0..5).fold(false, |p, j| p ^ bits[(i + j) % n])));
         }
+
+        // Setting x[0] = 0 removes one of the four kernel dimensions.
+        let mut tags = vec![0; n];
+        tags[0] = u32::MAX;
+        let tagged = a.right_kernel_with_xor(&tags, 4, &mut StdRng::seed_from_u64(42));
+        assert_eq!(tagged.len(), 3);
+        for v in tagged {
+            assert!(!v.is_empty());
+            assert!(!v.contains(&0));
+            let mut bits = vec![false; n];
+            for j in v {
+                bits[j] = true;
+            }
+            assert!((0..n).all(|i| !(0..5).fold(false, |p, j| p ^ bits[(i + j) % n])));
+        }
+    }
+
+    #[test]
+    fn tagged_kernel_matches_exhaustive_search() {
+        // x0 = x1 leaves three free bits. Vary the high tag bit over
+        // every column pattern, with an independent low bit on column 2.
+        let a = SparseMatrix::from_rows(4, [[0, 1]]).unwrap();
+        for pattern in 0..16u32 {
+            let tags: Vec<_> = (0..4)
+                .map(|j| ((pattern >> j & 1) << 31) | u32::from(j == 2))
+                .collect();
+            let expected: Vec<_> = (0..16u32)
+                .filter(|&x| {
+                    x & 1 == (x >> 1) & 1
+                        && (0..4)
+                            .filter(|j| x >> j & 1 != 0)
+                            .fold(0, |v, j| v ^ tags[j])
+                            == 0
+                })
+                .collect();
+            for limit in [0, 1, usize::MAX] {
+                let found = a.right_kernel_with_xor(&tags, limit, &mut StdRng::seed_from_u64(31));
+                assert_eq!(found.len(), limit.min(expected.len().ilog2() as usize));
+                let mut span = vec![0];
+                for cols in found {
+                    assert!(cols.windows(2).all(|p| p[0] < p[1]));
+                    let x = cols.iter().fold(0, |v, j| v | (1 << j));
+                    assert!(expected.contains(&x));
+                    assert!(!span.contains(&x));
+                    span.extend(span.clone().into_iter().map(|v| v ^ x));
+                }
+            }
+        }
+    }
+
+    #[test]
+    #[should_panic(expected = "expected one tag per matrix column")]
+    fn tagged_kernel_requires_one_tag_per_column() {
+        let a = SparseMatrix::from_rows(2, [[0, 1]]).unwrap();
+        a.right_kernel_with_xor(&[0], 0, &mut StdRng::seed_from_u64(31));
     }
 
     #[test]
