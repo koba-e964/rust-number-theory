@@ -92,6 +92,9 @@ fn verification_json(result: &Verification) -> Value {
     json!({
         "units": proof_name(result.units),
         "class_number": result.class_number.as_ref().map(number),
+        "class_group": result.class_group_invariant_factors().map(|(factors, proof)| {
+            json!({"invariant_factors": coordinates(&factors), "proof": proof_name(proof)})
+        }),
         "narrow_class_number": result.narrow_class_number.as_ref().map(number),
         "signature_rank": result.signature_rank,
         "prime_bound": result.prime_bound,
@@ -120,6 +123,24 @@ fn print_verification(result: &Verification) {
             Some((n, proof)) => println!("{label} class number: {n} ({})", proof_name(*proof)),
             None => println!("{label} class number: Inconclusive"),
         }
+    }
+    match result.class_group_invariant_factors() {
+        Some((factors, proof)) => {
+            let group = if factors.is_empty() {
+                "trivial".to_owned()
+            } else {
+                factors
+                    .iter()
+                    .map(|d| format!("C{d}"))
+                    .collect::<Vec<_>>()
+                    .join(" x ")
+            };
+            println!(
+                "Ordinary ideal class group: {group} ({})",
+                proof_name(proof)
+            );
+        }
+        None => println!("Ordinary ideal class group: Inconclusive"),
     }
     if let Some(reason) = result.inconclusive {
         println!("Unresolved check: {reason:?}");
@@ -378,10 +399,33 @@ fn verification_json_separates_unit_and_class_number_proofs() {
         json!({"value":"2", "proof":"UnderGRH"})
     );
     assert_eq!(json["cutoff"], 1024);
+    assert_eq!(
+        json["class_group"],
+        json!({"invariant_factors":["2"], "proof":"UnderGRH"})
+    );
     let missing = verify_unit_group(&ring, &group, 0, limit, None).unwrap();
     let json = verification_json(&missing);
     assert_eq!(json["inconclusive"], "FactorBaseGeneration");
     assert!(json["class_number"].is_null());
+    assert_eq!(json.get("class_group"), Some(&Value::Null));
+}
+
+#[test]
+fn equal_class_numbers_can_have_different_class_groups() {
+    for (constant, factors) in [("14", vec!["4"]), ("21", vec!["2", "2"])] {
+        let args = ["auto", "400", constant, "0", "1"]
+            .into_iter()
+            .map(String::from);
+        let (ring, bound, limit) = unit_input::parse("unit_group", args).unwrap();
+        let group = heuristic_unit_group(&ring, bound, limit).unwrap();
+        let result = verify_unit_group(&ring, &group, bound, limit, None).unwrap();
+        let json = verification_json(&result);
+        assert_eq!(json["class_number"]["value"], "4");
+        assert_eq!(
+            json["class_group"],
+            json!({"invariant_factors": factors, "proof":"UnderGRH"})
+        );
+    }
 }
 
 #[test]

@@ -327,8 +327,9 @@ fn relation_hnf<P: FnMut(VerificationProgress)>(
 /// extra prime decompositions. Use `None` for automatic GRH cutoff selection.
 ///
 /// A proven relation index is the ordinary class number. The corresponding
-/// HNF presents the ordinary class group, but this function does not compute
-/// invariant factors or a presentation of the narrow class group.
+/// HNF presents the ordinary class group. Use
+/// [`Verification::class_group_invariant_factors`] for its cyclic decomposition.
+/// The narrow class group is not presented.
 ///
 /// ```
 /// use number_theory_class::unit_group::{heuristic_unit_group, verify_unit_group, Proof};
@@ -540,6 +541,10 @@ mod tests {
         let mut group = heuristic_unit_group(&ring, 0, 0).unwrap();
         let result = verify_unit_group(&ring, &group, 0, 0, None).unwrap();
         assert_eq!(result.units, Unconditional);
+        assert_eq!(
+            result.class_group_invariant_factors(),
+            Some((vec![], Unconditional))
+        );
         assert_eq!(result.cutoff, None);
         group.torsion.generator = vec![(-1).into(), 0.into()];
         assert!(matches!(
@@ -651,6 +656,7 @@ mod tests {
         let group = heuristic_unit_group(&ring, 3, 0).unwrap();
         let initial = verify_unit_group(&ring, &group, 3, 0, None).unwrap();
         assert_eq!(initial.relation_index, Some(4.into()));
+        assert_eq!(initial.class_group_invariant_factors(), None);
         assert_eq!(initial.inconclusive, Some(Inconclusive::IndexNotResolved));
         let mut checks = Vec::new();
         let mut regulators = 0;

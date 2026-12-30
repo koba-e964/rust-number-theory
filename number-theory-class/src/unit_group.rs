@@ -1,6 +1,7 @@
 //! Recover units from dependencies between principal ideal relations.
 
 mod basis;
+mod class_group;
 mod heuristic;
 mod precise;
 mod saturation;
