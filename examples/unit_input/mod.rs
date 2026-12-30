@@ -4,15 +4,17 @@ use rust_number_theory::{
     ring_of_integers::RingOfIntegers,
 };
 
-pub fn parse(name: &str) -> Result<(RingOfIntegers, usize, usize), String> {
+pub fn parse(
+    usage_name: &str,
+    mut args: impl Iterator<Item = String>,
+) -> Result<(RingOfIntegers, usize, usize), String> {
     let usage = || {
         format!(
-            "Usage: {name} PRIME_BOUND MAX_CANDIDATES C0 C1 ... CN
+            "Usage: {usage_name} PRIME_BOUND MAX_CANDIDATES C0 C1 ... CN
 Supply a monic irreducible polynomial in ascending coefficient order.
-Example for x^3 - 7: {name} 13 24 -7 0 0 1"
+Example arguments for x^3 - 7: 13 24 -7 0 0 1"
         )
     };
-    let mut args = std::env::args().skip(1);
     let mut limit = || {
         args.next()
             .and_then(|s| s.parse::<usize>().ok())

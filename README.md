@@ -71,3 +71,15 @@ Generator coordinates refer to the printed integral basis. In this example
 the torsion order is 2, the free rank is 1, and the subgroup regulator is
 approximately 0.881373587020. The search does not certify that the generators
 span the entire unit group.
+
+To emit one JSON object on standard output, put `--json` before the bounds.
+
+```sh
+cargo run --quiet --example unit_group -- --json 13 24 -5 0 1
+```
+
+Rows of `integral_basis` use ascending powers of the defining root.
+Entries in these rows and coordinates in `torsion.generator` and `free_basis`
+are strings to preserve exact values such as `"1/2"` and large integers.
+The order, rank and approximate `subgroup_regulator` are JSON numbers.
+Errors go to standard error and set a nonzero exit status.

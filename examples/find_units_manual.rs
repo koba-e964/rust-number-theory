@@ -5,7 +5,8 @@ use rust_number_theory::class::unit_group::unit_candidates;
 use std::process::ExitCode;
 
 fn run() -> Result<(), String> {
-    let (ring, prime_bound, max_candidates) = unit_input::parse("find_units_manual")?;
+    let (ring, prime_bound, max_candidates) =
+        unit_input::parse("find_units_manual", std::env::args().skip(1))?;
     let units = unit_candidates(&ring, prime_bound, max_candidates)
         .map_err(|error| format!("Unit search failed: {error:?}"))?;
     println!(
