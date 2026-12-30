@@ -3,13 +3,18 @@
 mod unit_input;
 
 use rust_number_theory::class::factor_base::{verify_generation_for_bound, GenerationCheck};
+#[cfg(test)]
+use rust_number_theory::class::unit_group::verify_unit_group;
 use rust_number_theory::class::unit_group::{
-    heuristic_unit_group, verify_unit_group, Proof, RelationSearch, SearchError, UnitGroupError,
-    Verification,
+    heuristic_unit_group, verify_unit_group_with_progress, Proof, RelationSearch, SearchError,
+    UnitGroupError, Verification, VerificationProgress,
 };
 use rust_number_theory::{class::unit_group::HeuristicUnitGroup, ring_of_integers::RingOfIntegers};
 use serde_json::{json, Value};
-use std::process::ExitCode;
+use std::{
+    process::ExitCode,
+    time::{Duration, Instant},
+};
 
 fn coordinates<T: ToString>(row: &[T]) -> Vec<String> {
     row.iter().map(ToString::to_string).collect()
@@ -121,8 +126,70 @@ fn print_verification(result: &Verification) {
     }
 }
 
+fn report_progress(start: Instant, verbose: bool) -> impl FnMut(VerificationProgress) {
+    let mut last = Instant::now();
+    let mut reached_full_rank = false;
+    move |event| {
+        if !verbose {
+            return;
+        }
+        use VerificationProgress::*;
+        let message = match event {
+            CheckingUnits => "Checking units and real signs".to_owned(),
+            FactorBase { prime_bound } => {
+                format!("Building and checking factor base through {prime_bound}")
+            }
+            Search {
+                target,
+                doublings: 0,
+                ..
+            } => format!("Collecting relations: target {target} candidates"),
+            Search {
+                examined,
+                target,
+                doublings,
+            } => format!("RelationRank: doubling #{doublings}, {examined} -> {target} candidates"),
+            Batch {
+                examined,
+                target,
+                rank,
+                columns,
+            } => {
+                let first_full_rank = !reached_full_rank && rank == columns;
+                reached_full_rank |= first_full_rank;
+                if examined < target && !first_full_rank && last.elapsed() < Duration::from_secs(1)
+                {
+                    return;
+                }
+                format!("Relations: {examined}/{target} candidates, rank {rank}/{columns}")
+            }
+            Regulator => "Bounding the regulator".to_owned(),
+            AnalyticComparison { cutoff } => {
+                format!("Comparing with the GRH class number formula (X = {cutoff})")
+            }
+        };
+        eprintln!("[{:.2}s] {message}", start.elapsed().as_secs_f64());
+        last = Instant::now();
+    }
+}
+
+fn inputs(
+    auto: bool,
+    args: impl Iterator<Item = String>,
+) -> Result<(RingOfIntegers, usize, usize), String> {
+    // Keep the original positional form unambiguous for every polynomial degree.
+    let defaults = auto.then(|| ["auto".to_owned(), "400".to_owned()]);
+    unit_input::parse(
+        "unit_group [--json] [--verbose] [--verify] [--cutoff X] [--max-doublings N] --auto C0 ... CN\n   or: unit_group [options]",
+        defaults.into_iter().flatten().chain(args),
+    )
+}
+
 fn run() -> Result<(), String> {
     let mut args = std::env::args().skip(1).peekable();
+    let start = Instant::now();
+    let mut verbose = false;
+    let mut auto = false;
     let mut emit_json = false;
     let mut verify = false;
     let mut cutoff = None;
@@ -130,6 +197,8 @@ fn run() -> Result<(), String> {
     while let Some(arg) = args.next_if(|s| s.starts_with("--")) {
         match arg.as_str() {
             "--json" => emit_json = true,
+            "--verbose" => verbose = true,
+            "--auto" => auto = true,
             "--verify" => verify = true,
             "--max-doublings" => {
                 verify = true;
@@ -151,10 +220,16 @@ fn run() -> Result<(), String> {
             _ => return Err(format!("Unknown option: {arg}")),
         }
     }
-    let (ring, prime_bound, max_candidates) = unit_input::parse(
-        "unit_group [--json] [--verify] [--cutoff X] [--max-doublings N]",
-        args,
-    )?;
+    if verbose {
+        eprintln!("[0.00s] Computing the ring of integers");
+    }
+    let (ring, prime_bound, max_candidates) = inputs(auto, args)?;
+    if verbose {
+        eprintln!(
+            "[{:.2}s] Searching for units: prime bound {prime_bound}, candidate limit {max_candidates}",
+            start.elapsed().as_secs_f64()
+        );
+    }
     let group =
         heuristic_unit_group(&ring, prime_bound, max_candidates).map_err(|error| match error {
             UnitGroupError::Search(SearchError::InsufficientRank { found, required }) => format!(
@@ -169,8 +244,15 @@ fn run() -> Result<(), String> {
             search.max_doublings = limit;
         }
         Some(
-            verify_unit_group(&ring, &group, prime_bound, search, cutoff)
-                .map_err(|error| format!("Verification failed: {error:?}"))?,
+            verify_unit_group_with_progress(
+                &ring,
+                &group,
+                prime_bound,
+                search,
+                cutoff,
+                report_progress(start, verbose),
+            )
+            .map_err(|error| format!("Verification failed: {error:?}"))?,
         )
     } else {
         None
@@ -182,6 +264,9 @@ fn run() -> Result<(), String> {
         fallback = verify_generation_for_bound(&ring, prime_bound, MAX_EXTRA_PRIMES);
         &fallback
     };
+    if verbose {
+        eprintln!("[{:.2}s] Finished", start.elapsed().as_secs_f64());
+    }
     if emit_json {
         let mut output = json_output(&ring, &group, check);
         if let Some(result) = &verification {
@@ -296,4 +381,11 @@ fn automatic_bound_uses_the_field_discriminant() {
         .map(String::from);
     let (_, bound, initial) = unit_input::parse("unit_group", args).unwrap();
     assert_eq!((bound, initial), (321, 400));
+}
+
+#[test]
+fn auto_flag_leaves_polynomial_coefficients_intact() {
+    let args = ["-7", "0", "0", "1"].into_iter().map(String::from);
+    let (ring, bound, limit) = inputs(true, args).unwrap();
+    assert_eq!((ring.order().deg(), bound, limit), (3, 10, 400));
 }

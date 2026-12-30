@@ -97,8 +97,15 @@ For Q(√−255255), let the example choose the prime bound and start with 400
 candidates.
 
 ```sh
-cargo run --release --example unit_group -- --verify auto 400 255255 0 1
+cargo run --release --example unit_group -- --verify --auto --verbose 255255 0 1
 ```
+
+Use `--auto` in place of both positional bounds (`auto 400`). Supply
+`auto N` instead to choose a different initial candidate count.
+`--verbose` prints elapsed time, candidate counts, relation rank, doublings
+and verification stages to standard error. It works with `--json`.
+Library callers can receive the same verification events through
+`verify_unit_group_with_progress`.
 
 The Minkowski bound is 321 here. Automatic selection is limited to 10000
 because the relation matrices can grow quadratically in the base size.

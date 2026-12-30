@@ -13,7 +13,8 @@ pub use precise::{PreciseLogEmbeddings, PrecisionError};
 pub use saturation::{p_saturate, SaturatedBasis, SaturationError};
 pub use search::{search_unit_basis, SearchError};
 pub use verification::{
-    verify_unit_group, Inconclusive, Proof, RelationSearch, Verification, VerificationError,
+    verify_unit_group, verify_unit_group_with_progress, Inconclusive, Proof, RelationSearch,
+    Verification, VerificationError, VerificationProgress,
 };
 
 use num::{BigInt, Integer, One, Signed, Zero};

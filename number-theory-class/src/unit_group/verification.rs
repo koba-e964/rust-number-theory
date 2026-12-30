@@ -58,6 +58,32 @@ impl From<usize> for RelationSearch {
     }
 }
 
+/// Synchronous progress events for [`verify_unit_group_with_progress`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum VerificationProgress {
+    CheckingUnits,
+    FactorBase {
+        prime_bound: usize,
+    },
+    /// Start of the initial search or a retry, with cumulative budgets.
+    Search {
+        examined: usize,
+        target: usize,
+        doublings: u8,
+    },
+    /// A batch of candidate elements has been processed and reduced.
+    Batch {
+        examined: usize,
+        target: usize,
+        rank: usize,
+        columns: usize,
+    },
+    Regulator,
+    AnalyticComparison {
+        cutoff: usize,
+    },
+}
+
 /// Evidence for the supplied units and the exact relations collected here.
 /// Class numbers are returned only when proved with the indicated assumptions.
 #[derive(Debug)]
@@ -122,6 +148,7 @@ fn index_one(candidate: &LogInterval, actual: &LogInterval, log: &BinaryLog) -> 
 fn relation_hnf(
     base: &FactorBase<'_>,
     search: RelationSearch,
+    progress: &mut impl FnMut(VerificationProgress),
 ) -> Result<(HNF, usize, u8), RelationError> {
     let degree = base.ring.order().deg();
     let width = base.column_count();
@@ -141,6 +168,11 @@ fn relation_hnf(
     };
     let mut examined = 0;
     let mut doublings = 0;
+    progress(VerificationProgress::Search {
+        examined,
+        target,
+        doublings,
+    });
     loop {
         let count = (target - examined).min(64);
         let mut batch = Vec::new();
@@ -148,6 +180,12 @@ fn relation_hnf(
         rows.extend(batch.into_iter().map(|r| r.exponents));
         examined += count;
         let hnf = HNF::new(&rows);
+        progress(VerificationProgress::Batch {
+            examined,
+            target,
+            rank: hnf.dim(),
+            columns: width,
+        });
         let full_rank = hnf.dim() == width;
         if full_rank && hnf.determinant().is_one() {
             return Ok((hnf, examined, doublings));
@@ -159,6 +197,11 @@ fn relation_hnf(
             }
             target = next;
             doublings += 1;
+            progress(VerificationProgress::Search {
+                examined,
+                target,
+                doublings,
+            });
         }
         // Preserve the lattice and iterator position across retries.
         rows = hnf.into_vecs();
@@ -194,6 +237,20 @@ pub fn verify_unit_group(
     search: impl Into<RelationSearch>,
     cutoff: Option<usize>,
 ) -> Result<Verification, VerificationError> {
+    verify_unit_group_with_progress(ring, group, prime_bound, search, cutoff, |_| {})
+}
+
+/// Like [`verify_unit_group`], calling `progress` at stage changes and after
+/// each batch of at most 64 candidates. No output is written by the library.
+pub fn verify_unit_group_with_progress(
+    ring: &RingOfIntegers,
+    group: &HeuristicUnitGroup,
+    prime_bound: usize,
+    search: impl Into<RelationSearch>,
+    cutoff: Option<usize>,
+    mut progress: impl FnMut(VerificationProgress),
+) -> Result<Verification, VerificationError> {
+    progress(VerificationProgress::CheckingUnits);
     let table = ring.mult_table();
     if !ring.theta().min_poly.coef_at(table.deg()).is_one() {
         return Err(VerificationError::Formula(FormulaError::NonMonicPolynomial));
@@ -212,6 +269,7 @@ pub fn verify_unit_group(
         .map_err(VerificationError::Precision)?;
     let (real, complex) = ring.signature();
     let rank = real + complex - 1;
+    progress(VerificationProgress::FactorBase { prime_bound });
     let base = FactorBase::new(ring, prime_bound);
     let generation = base.verify_generation(100);
     let mut result = Verification {
@@ -248,7 +306,7 @@ pub fn verify_unit_group(
         return Ok(result);
     }
     let (hnf, examined, doublings) =
-        relation_hnf(&base, search.into()).map_err(VerificationError::Relations)?;
+        relation_hnf(&base, search.into(), &mut progress).map_err(VerificationError::Relations)?;
     result.relation_candidates = examined;
     result.relation_doublings = doublings;
     if hnf.dim() != base.column_count() {
@@ -272,6 +330,7 @@ pub fn verify_unit_group(
         result.inconclusive = Some(Inconclusive::UnitRank);
         return Ok(result);
     }
+    progress(VerificationProgress::Regulator);
     let mut logs = Vec::new();
     for unit in &group.free_basis {
         let mut row = emb
@@ -299,6 +358,7 @@ pub fn verify_unit_group(
         None => automatic_cutoff(ring).map_err(VerificationError::Formula)?,
     };
     result.cutoff = Some(x);
+    progress(VerificationProgress::AnalyticComparison { cutoff: x });
     let actual = grh_estimate(ring, x)
         .map_err(VerificationError::Formula)?
         .log_h_regulator_over_torsion(ClassGroupKind::Ordinary);
@@ -416,14 +476,44 @@ mod tests {
             initial_candidates,
             max_doublings: 0,
         };
-        let (partial, examined, retries) = relation_hnf(&base, fixed(1)).unwrap();
+        let (partial, examined, retries) = relation_hnf(&base, fixed(1), &mut |_| {}).unwrap();
         assert_eq!((examined, retries), (1, 0));
         assert!(partial.dim() < base.column_count());
-        let (full, examined, retries) = relation_hnf(&base, 1.into()).unwrap();
+        let mut events = Vec::new();
+        let (full, examined, retries) =
+            relation_hnf(&base, 1.into(), &mut |e| events.push(e)).unwrap();
+        use VerificationProgress::{Batch, Search};
+        assert_eq!(
+            events,
+            [
+                Search {
+                    examined: 0,
+                    target: 1,
+                    doublings: 0
+                },
+                Batch {
+                    examined: 1,
+                    target: 1,
+                    rank: 2,
+                    columns: 3
+                },
+                Search {
+                    examined: 1,
+                    target: 2,
+                    doublings: 1
+                },
+                Batch {
+                    examined: 2,
+                    target: 2,
+                    rank: 3,
+                    columns: 3
+                },
+            ]
+        );
         assert_eq!((examined, retries), (2, 1));
         assert_eq!(full.dim(), base.column_count());
         assert_eq!(full.determinant(), 2.into());
-        assert_eq!(full, relation_hnf(&base, fixed(2)).unwrap().0);
+        assert_eq!(full, relation_hnf(&base, fixed(2), &mut |_| {}).unwrap().0);
     }
 
     #[test]
