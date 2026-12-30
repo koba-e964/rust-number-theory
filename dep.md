@@ -57,6 +57,9 @@ Modules in a section below can depend on modules in sections above.
 - class/unit_group
 - class/unit_group/basis
 
+## logarithmic embeddings of factored candidates
+- class/unit_group/precise
+
 ## unit basis search
 - class/unit_group/search
 
