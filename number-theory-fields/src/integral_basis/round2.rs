@@ -5,7 +5,6 @@ use crate::algebraic::Algebraic;
 use crate::order::{index, Order};
 use crate::polynomial::Polynomial;
 use number_theory_linear::hnf::HNF;
-use number_theory_linear::solve_linear_system;
 
 /// Performs round 2 algorithm to an order once.
 #[allow(clippy::needless_range_loop)]
@@ -21,25 +20,26 @@ pub fn one_step(theta: &Algebraic, o: &Order, p: &BigInt) -> (Order, u64) {
 
     // Find the multiplication table first.
     // o[i] * o[j] = \sum_k table[i][j][k] * o[k]
-    // Usually the content of table is held mod p or mod p^2.
-    // Time complexity: O(d^5) operations
+    // Solve xB = b for each product b using the same lower-triangular
+    // row basis B. Coordinate conversion costs O(d^4) across all pairs.
+    let basis = o.basis();
+    let elements: Vec<_> = basis.iter().map(|row| create_num(row, theta)).collect();
     let p2 = p * p;
     let mut table = vec![vec![vec![BigInt::zero(); deg]; deg]; deg];
     let mut table2 = vec![vec![vec![BigInt::zero(); deg]; deg]; deg];
     for i in 0..deg {
-        let oi = create_num(&o.basis_nth(i), theta);
-        for j in 0..deg {
-            let oj = create_num(&o.basis_nth(j), theta);
-            let prod = &oi * &oj;
-            let mut b = vec![BigRational::zero(); deg];
-            for k in 0..deg {
-                b[k] = prod.expr.coef_at(k);
-            }
-            let inv = solve_linear_system(&o.basis(), &b).expect("O is not linearly independent");
-            for k in 0..deg {
-                assert!(inv[k].is_integer());
-                table2[i][j][k] = inv[k].to_integer() % &p2;
+        for j in 0..=i {
+            let prod = &elements[i] * &elements[j];
+            let mut coords: Vec<_> = (0..deg).map(|k| prod.expr.coef_at(k)).collect();
+            solve_in_basis(&basis, &mut coords);
+            for (k, x) in coords.iter().enumerate() {
+                assert!(x.is_integer());
+                table2[i][j][k] = x.to_integer() % &p2;
                 table[i][j][k] = &table2[i][j][k] % p;
+            }
+            if i != j {
+                table2[j][i] = table2[i][j].clone();
+                table[j][i] = table[i][j].clone();
             }
         }
     }
@@ -137,6 +137,25 @@ pub fn one_step(theta: &Algebraic, o: &Order, p: &BigInt) -> (Order, u64) {
         howmany += 1;
     }
     (o, howmany)
+}
+
+// Order stores the basis in row HNF. Work from the last column to the
+// first, subtracting each solved row's contribution to earlier columns.
+fn solve_in_basis(basis: &[Vec<BigRational>], coords: &mut [BigRational]) {
+    for (i, row) in basis.iter().enumerate().rev() {
+        debug_assert!(row[i + 1..].iter().all(Zero::is_zero));
+        let (residual, solved) = coords.split_at_mut(i);
+        let x = &mut solved[0];
+        if x.is_zero() {
+            continue;
+        }
+        *x /= &row[i];
+        for (entry, coefficient) in residual.iter_mut().zip(row) {
+            if !coefficient.is_zero() {
+                *entry -= &*x * coefficient;
+            }
+        }
+    }
 }
 
 fn create_num(a: &[BigRational], theta: &Algebraic) -> Algebraic {
