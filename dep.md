@@ -47,6 +47,7 @@ Modules in a section below can depend on modules in sections above.
 
 ## ideal class group and units
 - class/roots_of_unity
+- class/regulator
 - class/factor_base
 
 ## principal ideal relations
@@ -54,3 +55,10 @@ Modules in a section below can depend on modules in sections above.
 
 ## unit candidates
 - class/unit_group
+- class/unit_group/basis
+
+## unit basis search
+- class/unit_group/search
+
+## heuristic unit group
+- class/unit_group/heuristic

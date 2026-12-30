@@ -48,7 +48,24 @@ impl FactorBase<'_> {
             });
         }
 
-        for generator in candidates.into_iter().take(max_candidates) {
+        self.extend_relations(&mut relations, candidates.into_iter().take(max_candidates))?;
+        if relations.len() < minimum {
+            return Err(RelationError::InsufficientRelations {
+                found: relations.len(),
+                required: minimum,
+            });
+        }
+        Ok(relations)
+    }
+
+    pub(crate) fn extend_relations(
+        &self,
+        relations: &mut Vec<Relation>,
+        candidates: impl Iterator<Item = Vec<BigInt>>,
+    ) -> Result<(), RelationError> {
+        let width = self.column_count();
+        let degree = self.table.deg();
+        for generator in candidates {
             if generator.len() != degree {
                 return Err(RelationError::WrongDimension {
                     expected: degree,
@@ -62,13 +79,7 @@ impl FactorBase<'_> {
                 });
             }
         }
-        if relations.len() < minimum {
-            return Err(RelationError::InsufficientRelations {
-                found: relations.len(),
-                required: minimum,
-            });
-        }
-        Ok(relations)
+        Ok(())
     }
 
     fn factor_principal(&self, generator: &[BigInt], width: usize) -> Option<Vec<BigInt>> {

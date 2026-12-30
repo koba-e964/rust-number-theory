@@ -54,3 +54,32 @@ $ cargo run data/input-discriminant.yml
   "discriminant": "-1132"
 }
 ```
+
+### Heuristic unit group
+
+For the field defined by x² − 2, run
+
+```sh
+cargo run --example unit_group -- 2 3 -2 0 1
+```
+
+The first two arguments bound the rational primes (inclusive) and the number
+of candidates to try. The remaining arguments give the coefficients of a
+monic irreducible polynomial, starting with the constant term.
+
+Generator coordinates refer to the printed integral basis. In this example
+the torsion order is 2, the free rank is 1, and the subgroup regulator is
+approximately 0.881373587020. The search does not certify that the generators
+span the entire unit group.
+
+To emit one JSON object on standard output, put `--json` before the bounds.
+
+```sh
+cargo run --quiet --example unit_group -- --json 13 24 -5 0 1
+```
+
+Rows of `integral_basis` use ascending powers of the defining root.
+Entries in these rows and coordinates in `torsion.generator` and `free_basis`
+are strings to preserve exact values such as `"1/2"` and large integers.
+The order, rank and approximate `subgroup_regulator` are JSON numbers.
+Errors go to standard error and set a nonzero exit status.
