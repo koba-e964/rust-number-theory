@@ -55,6 +55,34 @@ $ cargo run data/input-discriminant.yml
 }
 ```
 
+### Integral basis with a known discriminant factorization
+
+To skip trial division, supply the complete prime factorization of the
+absolute discriminant of the defining polynomial. For example, x² + 36
+has discriminant −144, so use 2⁴ × 3². The resulting field discriminant
+is −4 and the index of the initial order is 6.
+
+```yaml
+input:
+  polynomials: [["36", "0", "1"]]
+discriminant_factorization: {"2": 4, "3": 2}
+to_find: [integral_basis]
+```
+
+```sh
+cargo run --release --locked -- data/input-integral-basis-known.yml
+```
+
+In TOML, put `discriminant_factorization = { "2" = 4, "3" = 2 }` before
+`[input]`. Omit this top-level option for automatic factorization.
+Use distinct prime keys, positive exponents and an empty map for absolute
+discriminant 1. The product is checked exactly. The primality check is
+probabilistic, so use factors whose primality is already established.
+
+Rust callers can pass a slice of `(BigInt, u64)` pairs in any order to
+`integral_basis::find_integral_basis_with_factorization` or
+`RingOfIntegers::with_discriminant_factorization`.
+
 ### Heuristic unit group
 
 For the field defined by x² − 2, run
