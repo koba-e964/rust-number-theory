@@ -45,6 +45,20 @@ pub fn log_embedding(
         .collect()
 }
 
+pub(crate) fn unit_logs(
+    embeddings: &CEmbeddings,
+    unit: &[BigInt],
+    row: usize,
+) -> Result<Vec<f64>, RegulatorError> {
+    let logs = log_embedding(embeddings, unit)?;
+    // A unit has |N(u)| = 1. A large residual can indicate cancellation
+    // when evaluating a small conjugate with f64 coordinates.
+    if logs.iter().sum::<f64>().abs() > 1e-8 {
+        return Err(RegulatorError::ProductFormulaMismatch { row });
+    }
+    Ok(logs)
+}
+
 /// Approximate the regulator for r1 + r2 - 1 supplied units, using the
 /// absolute determinant after omitting the last embedding. Rank zero gives 1.
 ///
@@ -64,12 +78,7 @@ pub fn regulator(embeddings: &CEmbeddings, units: &[Vec<BigInt>]) -> Result<f64,
     }
     let mut matrix = Vec::with_capacity(rank);
     for (row, unit) in units.iter().enumerate() {
-        let mut logs = log_embedding(embeddings, unit)?;
-        // A unit has |N(u)| = 1. A large residual can indicate cancellation
-        // when evaluating a small conjugate with f64 coordinates.
-        if logs.iter().sum::<f64>().abs() > 1e-8 {
-            return Err(RegulatorError::ProductFormulaMismatch { row });
-        }
+        let mut logs = unit_logs(embeddings, unit, row)?;
         logs.pop();
         matrix.push(logs);
     }

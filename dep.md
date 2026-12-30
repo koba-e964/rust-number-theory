@@ -55,3 +55,4 @@ Modules in a section below can depend on modules in sections above.
 
 ## unit candidates
 - class/unit_group
+- class/unit_group/basis

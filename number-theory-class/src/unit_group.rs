@@ -1,5 +1,8 @@
 //! Recover units from dependencies between principal ideal relations.
 
+mod basis;
+pub use basis::{unit_subgroup_basis, BasisError};
+
 use num::{BigInt, Integer, One, Signed, Zero};
 use number_theory_fields::{mult_table::MultTable, ring_of_integers::RingOfIntegers};
 use number_theory_linear::hnf::{hnf_with_ker, HNF};
@@ -106,6 +109,24 @@ impl FactorBase<'_> {
     }
 }
 
+// Multiply by a nonnegative power using repeated squaring.
+fn multiply_power(
+    table: &MultTable,
+    product: &mut Vec<BigInt>,
+    mut base: Vec<BigInt>,
+    mut exponent: BigInt,
+) {
+    while !exponent.is_zero() {
+        if exponent.is_odd() {
+            *product = table.mul(product, &base);
+        }
+        exponent >>= 1;
+        if !exponent.is_zero() {
+            base = table.mul(&base, &base);
+        }
+    }
+}
+
 fn recover_unit(
     table: &MultTable,
     relations: &[Relation],
@@ -126,17 +147,7 @@ fn recover_unit(
         } else {
             &mut numerator
         };
-        let mut exponent = power.abs();
-        let mut base = relation.generator.clone();
-        while !exponent.is_zero() {
-            if exponent.is_odd() {
-                *product = table.mul(product, &base);
-            }
-            exponent >>= 1;
-            if !exponent.is_zero() {
-                base = table.mul(&base, &base);
-            }
-        }
+        multiply_power(table, product, relation.generator.clone(), power.abs());
     }
 
     let (inverse, divisor) = table.inv(&denominator);
