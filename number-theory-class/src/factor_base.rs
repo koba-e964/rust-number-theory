@@ -1,5 +1,5 @@
 mod generation;
-pub use generation::{minkowski_bound, GenerationCheck};
+pub use generation::{minkowski_bound, verify_generation_for_bound, GenerationCheck};
 
 use num::BigInt;
 use number_theory_elementary::primes;
@@ -12,6 +12,7 @@ use number_theory_fields::{
 /// Decompositions of small rational primes, grouped in increasing prime order.
 pub struct FactorBase<'mul> {
     pub(crate) ring: &'mul RingOfIntegers,
+    bound: usize,
     groups: Vec<(BigInt, Vec<PrimeIdealFactor<'mul>>)>,
 }
 
@@ -29,7 +30,11 @@ impl<'mul> FactorBase<'mul> {
                 (p, factors)
             })
             .collect();
-        Self { ring, groups }
+        Self {
+            ring,
+            bound,
+            groups,
+        }
     }
 
     /// Number of columns in a relation matrix over this factor base.

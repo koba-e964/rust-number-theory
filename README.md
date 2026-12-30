@@ -72,6 +72,12 @@ the torsion order is 2, the free rank is 1, and the subgroup regulator is
 approximately 0.881373587020. The search does not certify that the generators
 span the entire unit group.
 
+The factor base check reports whether the primes in the base generate the
+ordinary ideal class group. `Proven` applies only to this statement.
+`Inconclusive` identifies an omitted ideal within the Minkowski norm bound.
+`SearchLimit` means the check needs more than 100 extra prime decompositions.
+The JSON field `factor_base_generation` includes the status and norm bound.
+
 To emit one JSON object on standard output, put `--json` before the bounds.
 
 ```sh

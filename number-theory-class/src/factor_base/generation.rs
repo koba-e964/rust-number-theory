@@ -63,40 +63,53 @@ impl FactorBase<'_> {
     /// assert_eq!(base.verify_generation(0), GenerationCheck::Proven { norm_bound: 2.into() });
     /// ```
     pub fn verify_generation(&self, max_extra_primes: usize) -> GenerationCheck {
-        let norm_bound = minkowski_bound(self.ring);
-        if self.groups.last().is_some_and(|(p, _)| *p >= norm_bound) {
-            return GenerationCheck::Proven { norm_bound };
+        verify_generation_for_bound(self.ring, self.bound, max_extra_primes)
+    }
+}
+
+/// Check generation for the base consisting of every prime ideal over
+/// rational primes through `prime_bound`, without building that base again.
+/// The defining polynomial must be monic, as for [`FactorBase::new`].
+/// The extra decomposition budget has the same meaning as in
+/// [`FactorBase::verify_generation`].
+pub fn verify_generation_for_bound(
+    ring: &RingOfIntegers,
+    prime_bound: usize,
+    max_extra_primes: usize,
+) -> GenerationCheck {
+    let norm_bound = minkowski_bound(ring);
+    if BigInt::from(prime_bound) >= norm_bound {
+        return GenerationCheck::Proven { norm_bound };
+    }
+    // Every prime ideal above p has norm at least p.
+    let omitted = Primes::new().skip_while(|&p| p <= prime_bound);
+    for (checked, p) in omitted.enumerate() {
+        let prime = BigInt::from(p);
+        if prime > norm_bound {
+            break;
         }
-        // FactorBase::new includes a complete initial segment of rational
-        // primes. Any prime ideal above p has norm at least p.
-        for (checked, p) in Primes::new().skip(self.groups.len()).enumerate() {
-            let prime = BigInt::from(p);
-            if prime > norm_bound {
-                break;
-            }
-            if checked == max_extra_primes {
-                return GenerationCheck::SearchLimit {
+        if checked == max_extra_primes {
+            return GenerationCheck::SearchLimit {
+                norm_bound,
+                next_prime: prime,
+            };
+        }
+        let factors = decompose(ring, &prime);
+        if factors.len() == 1 && factors[0].ramification_index == 1 {
+            continue;
+        }
+        for factor in factors {
+            let ideal_norm = factor.ideal.norm();
+            if ideal_norm <= norm_bound {
+                return GenerationCheck::Inconclusive {
                     norm_bound,
-                    next_prime: prime,
+                    prime,
+                    ideal_norm,
                 };
             }
-            let factors = decompose(self.ring, &prime);
-            if factors.len() == 1 && factors[0].ramification_index == 1 {
-                continue;
-            }
-            for factor in factors {
-                let ideal_norm = factor.ideal.norm();
-                if ideal_norm <= norm_bound {
-                    return GenerationCheck::Inconclusive {
-                        norm_bound,
-                        prime,
-                        ideal_norm,
-                    };
-                }
-            }
         }
-        GenerationCheck::Proven { norm_bound }
     }
+    GenerationCheck::Proven { norm_bound }
 }
 
 #[cfg(test)]
