@@ -1,9 +1,11 @@
 use crate::algebraic::Algebraic;
-use crate::integral_basis::find_integral_basis;
+use crate::integral_basis::{
+    find_integral_basis, find_integral_basis_with_factorization, FactorizationError,
+};
 use crate::mult_table::MultTable;
 use crate::order::Order;
 use crate::polynomial::{div_rem_bigrational, Polynomial};
-use num::{BigRational, Signed};
+use num::{BigInt, BigRational, Signed};
 
 /// The maximal order of Q(theta) and its multiplication table in the same basis.
 pub struct RingOfIntegers {
@@ -17,6 +19,21 @@ impl RingOfIntegers {
     /// [`Algebraic::new`] from an irreducible polynomial.
     pub fn new(theta: Algebraic) -> Self {
         let order = find_integral_basis(&theta);
+        Self::from_order(theta, order)
+    }
+
+    /// Like [`Self::new`], using the defining polynomial's discriminant
+    /// factorization. See [`find_integral_basis_with_factorization`] for the
+    /// input requirements and the probabilistic primality check.
+    pub fn with_discriminant_factorization(
+        theta: Algebraic,
+        factors: &[(BigInt, u64)],
+    ) -> Result<Self, FactorizationError> {
+        let order = find_integral_basis_with_factorization(&theta, factors)?;
+        Ok(Self::from_order(theta, order))
+    }
+
+    fn from_order(theta: Algebraic, order: Order) -> Self {
         let mult_table = order.get_mult_table(&theta);
         Self {
             theta,
