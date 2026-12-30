@@ -365,9 +365,6 @@ pub fn verify_unit_group_with_progress(
 ) -> Result<Verification, VerificationError> {
     progress(VerificationProgress::CheckingUnits);
     let table = ring.mult_table();
-    if !ring.theta().min_poly.coef_at(table.deg()).is_one() {
-        return Err(VerificationError::Formula(FormulaError::NonMonicPolynomial));
-    }
     if cutoff.is_some_and(|x| x < 69) {
         return Err(VerificationError::Formula(FormulaError::CutoffBelow69));
     }
@@ -495,10 +492,12 @@ mod tests {
 
     #[test]
     fn automatic_cutoff_and_real_signatures() {
-        for (d, prime, limit, narrow, proof) in
-            [(2, 2, 3, 1, Unconditional), (3, 13, 24, 2, UnderGrh)]
-        {
-            let ring = field(&[-d, 0, 1]);
+        for (poly, prime, limit, narrow, proof) in [
+            ([-2, 0, 1], 2, 3, 1, Unconditional),
+            ([-1, 0, 2], 2, 3, 1, Unconditional),
+            ([-3, 0, 1], 13, 24, 2, UnderGrh),
+        ] {
+            let ring = field(&poly);
             let mut group = heuristic_unit_group(&ring, prime, limit).unwrap();
             // Never use the heuristic f64 output for the proof.
             group.subgroup_regulator = f64::NAN;

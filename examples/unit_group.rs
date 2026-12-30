@@ -399,3 +399,18 @@ fn auto_flag_leaves_polynomial_coefficients_intact() {
     let (ring, bound, limit) = inputs(true, args).unwrap();
     assert_eq!((ring.order().deg(), bound, limit), (3, 10, 400));
 }
+
+#[test]
+fn non_monic_input_preserves_the_generator() {
+    // Both polynomials have the same roots as 2x^2 - 1.
+    for coefficients in [["-1", "0", "2"], ["2", "0", "-4"]] {
+        let args = ["2", "3"].into_iter().chain(coefficients).map(String::from);
+        let (ring, bound, limit) = unit_input::parse("unit_group", args).unwrap();
+        assert_eq!(
+            ring.theta().min_poly.dat,
+            vec![(-1).into(), 0.into(), 2.into()]
+        );
+        let group = heuristic_unit_group(&ring, bound, limit).unwrap();
+        assert!((group.subgroup_regulator - 2.0_f64.sqrt().ln_1p()).abs() < 1e-12);
+    }
+}

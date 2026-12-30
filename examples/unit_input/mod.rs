@@ -1,4 +1,4 @@
-use num::{BigInt, One, ToPrimitive, Zero};
+use num::{BigInt, ToPrimitive, Zero};
 use rust_number_theory::{
     algebraic::Algebraic, class::factor_base::minkowski_bound, discriminant::discriminant, poly_z,
     polynomial::Polynomial, ring_of_integers::RingOfIntegers,
@@ -11,7 +11,7 @@ pub fn parse(
     let usage = || {
         format!(
             "Usage: {usage_name} (auto|PRIME_BOUND) CANDIDATES C0 C1 ... CN
-Supply a monic irreducible polynomial in ascending coefficient order.
+Supply an irreducible polynomial in ascending coefficient order.
 Example arguments for x^3 - 7: 13 24 -7 0 0 1"
         )
     };
@@ -26,10 +26,10 @@ Example arguments for x^3 - 7: 13 24 -7 0 0 1"
                 .map_err(|_| format!("Invalid coefficient: {s}"))
         })
         .collect::<Result<Vec<_>, _>>()?;
-    if coefficients.len() < 2 || coefficients.last() != Some(&BigInt::one()) {
+    if coefficients.len() < 2 || coefficients.last().is_some_and(Zero::is_zero) {
         return Err(usage());
     }
-    let poly = Polynomial::from_raw(coefficients);
+    let (_, poly) = Polynomial::from_raw(coefficients).cont_pp();
     if discriminant(&poly).is_zero() || poly_z::factorize(&poly).1.len() != 1 {
         return Err("The defining polynomial must be irreducible.".to_owned());
     }

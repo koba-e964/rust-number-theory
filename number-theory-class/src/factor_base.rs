@@ -19,8 +19,6 @@ pub struct FactorBase<'mul> {
 impl<'mul> FactorBase<'mul> {
     /// Includes every factor returned by [`decompose`] for primes p <= bound.
     /// The bound applies to p, so a factor's norm can exceed it.
-    ///
-    /// Requires a monic defining polynomial, as does [`decompose`].
     pub fn new(ring: &'mul RingOfIntegers, bound: usize) -> Self {
         let groups = primes(bound)
             .into_iter()

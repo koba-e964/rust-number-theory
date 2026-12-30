@@ -19,7 +19,6 @@ pub enum ClassGroupKind {
 pub enum FormulaError {
     CutoffBelow69,
     CutoffOverflow,
-    NonMonicPolynomial,
     InvalidTorsionOrder,
 }
 
@@ -213,10 +212,6 @@ pub fn automatic_cutoff(ring: &RingOfIntegers) -> Result<usize, FormulaError> {
 pub fn grh_estimate(ring: &RingOfIntegers, cutoff: usize) -> Result<GrhEstimate, FormulaError> {
     if cutoff < 69 {
         return Err(FormulaError::CutoffBelow69);
-    }
-    let poly = &ring.theta().min_poly;
-    if !poly.coef_at(poly.deg()).is_one() {
-        return Err(FormulaError::NonMonicPolynomial);
     }
     let (real, complex) = ring.signature();
     let n = real + 2 * complex;

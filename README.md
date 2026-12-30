@@ -65,8 +65,9 @@ cargo run --example unit_group -- 2 3 -2 0 1
 
 The first argument is an inclusive rational prime bound or `auto` for the
 Minkowski bound. The second limits the candidates for the unit search.
-The remaining arguments give the coefficients of a monic irreducible
-polynomial, starting with the constant term.
+The remaining arguments give the coefficients of an irreducible polynomial,
+starting with the constant term. Non-monic polynomials are supported. For
+example, `-1 0 2` defines the same field as `-2 0 1`.
 
 Generator coordinates refer to the printed integral basis. In this example
 the torsion order is 2, the free rank is 1, and the subgroup regulator is

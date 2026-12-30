@@ -69,7 +69,6 @@ impl FactorBase<'_> {
 
 /// Check generation for the base consisting of every prime ideal over
 /// rational primes through `prime_bound`, without building that base again.
-/// The defining polynomial must be monic, as for [`FactorBase::new`].
 /// The extra decomposition budget has the same meaning as in
 /// [`FactorBase::verify_generation`].
 pub fn verify_generation_for_bound(

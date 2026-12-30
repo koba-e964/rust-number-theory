@@ -16,14 +16,15 @@ pub struct PrimeIdealFactor<'mul> {
 }
 
 /// Decomposes a positive rational prime `p` in the given ring of integers.
-/// The defining polynomial of the field generator must be monic.
 pub fn decompose<'mul>(ring: &'mul RingOfIntegers, p: &BigInt) -> Vec<PrimeIdealFactor<'mul>> {
     let theta = ring.theta();
     let int_basis = ring.order();
     let mult_table = ring.mult_table();
-    let z_theta = order::trivial_order_monic(theta);
-    let index = order::index(int_basis, &z_theta);
-    let factors = if index % p == BigInt::zero() {
+    // Z[theta] need not be an order for a non-monic polynomial.
+    // In that case work directly in O_K / p O_K via its multiplication table.
+    let factors = if !theta.min_poly.dat[theta.deg()].is_one()
+        || (order::index(int_basis, &order::trivial_order_monic(theta)) % p).is_zero()
+    {
         bl::decompose(mult_table, p)
     } else {
         simple::decompose(theta, int_basis, mult_table, p)
@@ -88,6 +89,19 @@ mod tests {
         assert_eq!(total_degree, ring.order().deg());
         elem[0] = p;
         assert_eq!(product, Ideal::principal(&elem, ring.mult_table()));
+    }
+
+    #[test]
+    fn non_monic_generator() {
+        // 2 theta^2 = 1, so the integral basis is 1, 2 theta.
+        for (p, expected) in [
+            (2, vec![(2, 1)]),
+            (3, vec![(1, 2)]),
+            (7, vec![(1, 1), (1, 1)]),
+        ] {
+            let theta = Algebraic::new(Polynomial::from_raw(vec![(-1).into(), 0.into(), 2.into()]));
+            check_decomposition(theta, p.into(), &expected);
+        }
     }
 
     #[test]

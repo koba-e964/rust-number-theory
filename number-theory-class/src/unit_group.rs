@@ -43,8 +43,7 @@ pub enum UnitError {
     NotUnit { kernel_row: usize },
 }
 
-/// Find verified units in integral basis coordinates. The defining polynomial
-/// of the field generator must be monic.
+/// Find verified units in integral basis coordinates.
 ///
 /// The factor base includes rational primes up to `prime_bound`. In addition to
 /// the rational prime relations, try at most `max_candidates` elements of the
