@@ -112,8 +112,12 @@ fn mul_with_mod<T: Into<BigRational> + Clone>(
     cur[..b_deg + 1].clone_from_slice(&b.dat[..b_deg + 1]);
     let lc = c.dat[n].clone().into();
     for (i, coefficient) in a.dat.iter().enumerate() {
-        for j in 0..n {
-            result[j] += coefficient * &cur[j];
+        if !coefficient.is_zero() {
+            for (entry, x) in result.iter_mut().zip(&cur) {
+                if !x.is_zero() {
+                    *entry += coefficient * x;
+                }
+            }
         }
         if i < a_deg {
             // cur = cur * x
@@ -121,6 +125,9 @@ fn mul_with_mod<T: Into<BigRational> + Clone>(
                 cur.swap(j, j + 1);
             }
             // cur = cur % c
+            if cur[n].is_zero() {
+                continue;
+            }
             let coef = &cur[n] / &lc;
             #[allow(clippy::needless_range_loop)]
             for j in 0..n {

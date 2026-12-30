@@ -168,7 +168,13 @@ pub fn hnf_with_u(a: &[Vec<BigInt>]) -> (HNF, Vec<Vec<BigInt>>, usize) {
                 let b = a[k][i].clone();
                 assert_ne!(b, zero);
                 for j in 0..k {
+                    if a[j][i].is_zero() {
+                        continue;
+                    }
                     let q = floor_div(&a[j][i], &b);
+                    if q.is_zero() {
+                        continue;
+                    }
                     // A_j -= q * A_k
                     // U_j -= q * U_k
                     #[allow(clippy::needless_range_loop)]
@@ -190,7 +196,13 @@ pub fn hnf_with_u(a: &[Vec<BigInt>]) -> (HNF, Vec<Vec<BigInt>>, usize) {
         } else {
             let b = a[k][i].clone();
             for j in k + 1..n {
+                if a[j][i].is_zero() {
+                    continue;
+                }
                 let q = floor_div(&a[j][i], &b);
+                if q.is_zero() {
+                    continue;
+                }
                 // A_j -= q * A_k
                 // U_j -= q * U_k
                 #[allow(clippy::needless_range_loop)]
