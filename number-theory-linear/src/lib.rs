@@ -17,3 +17,5 @@ pub use determinant_real::determinant_real;
 pub use lll::lll;
 pub use matrix::MatrixNotInvertible;
 pub use solve_linear_system::solve_linear_system;
+
+pub mod sparse_gf2;
