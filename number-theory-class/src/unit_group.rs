@@ -1,7 +1,9 @@
 //! Recover units from dependencies between principal ideal relations.
 
 mod basis;
+mod search;
 pub use basis::{unit_subgroup_basis, BasisError};
+pub use search::{search_unit_basis, SearchError};
 
 use num::{BigInt, Integer, One, Signed, Zero};
 use number_theory_fields::{mult_table::MultTable, ring_of_integers::RingOfIntegers};
@@ -62,7 +64,15 @@ pub fn unit_candidates(
         return Ok(Vec::new());
     }
     let base = FactorBase::new(ring, prime_bound);
-    let candidates = (1_i64..).flat_map(|height| {
+    let candidates = search_elements(degree);
+    let relations = base
+        .collect_relations(candidates, max_candidates, 0)
+        .map_err(UnitError::Collection)?;
+    Ok(base.reduce_relations(&relations)?.unit_candidates)
+}
+
+fn search_elements(degree: usize) -> impl Iterator<Item = Vec<BigInt>> {
+    (1_i64..).flat_map(move |height| {
         (1 - height..height)
             .filter(move |a| a.gcd(&height) == 1)
             .flat_map(move |a| {
@@ -74,11 +84,7 @@ pub fn unit_candidates(
                     coords
                 })
             })
-    });
-    let relations = base
-        .collect_relations(candidates, max_candidates, 0)
-        .map_err(UnitError::Collection)?;
-    Ok(base.reduce_relations(&relations)?.unit_candidates)
+    })
 }
 
 impl FactorBase<'_> {
