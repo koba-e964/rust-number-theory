@@ -3,10 +3,12 @@
 mod basis;
 mod heuristic;
 mod precise;
+mod saturation;
 mod search;
 pub use basis::{unit_subgroup_basis, BasisError};
 pub use heuristic::{heuristic_unit_group, HeuristicUnitGroup, UnitGroupError};
 pub use precise::{LogInterval, PreciseLogEmbeddings, PrecisionError};
+pub use saturation::{p_saturate, SaturatedBasis, SaturationError};
 pub use search::{search_unit_basis, SearchError};
 
 use num::{BigInt, Integer, One, Signed, Zero};

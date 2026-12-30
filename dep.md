@@ -60,6 +60,9 @@ Modules in a section below can depend on modules in sections above.
 ## logarithmic embeddings of factored candidates
 - class/unit_group/precise
 
+## unit subgroup saturation
+- class/unit_group/saturation
+
 ## unit basis search
 - class/unit_group/search
 

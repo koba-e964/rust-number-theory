@@ -80,8 +80,13 @@ impl MultTable {
         (ans, norm)
     }
 
+    /// Coordinates of the dual basis d_i satisfying Tr(d_i w_j) = δ_ij.
+    pub fn trace_dual_basis(&self) -> Vec<Vec<BigRational>> {
+        matrix::inv(&self.trace_matrix()).expect("the field trace pairing is nondegenerate")
+    }
+
     /// Matrix of the trace pairing Tr(w_i w_j) in the current basis.
-    pub(crate) fn trace_matrix(&self) -> Vec<Vec<BigRational>> {
+    fn trace_matrix(&self) -> Vec<Vec<BigRational>> {
         self.table
             .iter()
             .map(|row| row.iter().map(|v| self.trace(v).into()).collect())
