@@ -227,8 +227,7 @@ impl IndexComparison {
     }
 }
 
-// HNF::new also builds a square transformation matrix. Reduce in
-// batches so its dimension is bounded by the base size plus one batch.
+// Reduce in batches to bound the number of rows by the base size plus one batch.
 fn relation_hnf<P: FnMut(VerificationProgress)>(
     base: &FactorBase<'_>,
     search: RelationSearch,
