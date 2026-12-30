@@ -23,7 +23,8 @@ pub fn minkowski_bound(ring: &RingOfIntegers) -> BigInt {
         denominator *= 3_141_592_653_589_793_u64;
     }
     let disc = ring.order().discriminant(ring.theta()).abs();
-    // Norms are integers, so flooring the upper bound is sufficient.
+    // Norms of integral ideals are rational integers, so we can round
+    // the upper bound down without excluding any relevant ideals.
     (disc * &numerator * numerator).sqrt() / denominator
 }
 
