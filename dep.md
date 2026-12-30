@@ -59,3 +59,6 @@ Modules in a section below can depend on modules in sections above.
 
 ## unit basis search
 - class/unit_group/search
+
+## heuristic unit group
+- class/unit_group/heuristic

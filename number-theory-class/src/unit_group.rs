@@ -1,8 +1,10 @@
 //! Recover units from dependencies between principal ideal relations.
 
 mod basis;
+mod heuristic;
 mod search;
 pub use basis::{unit_subgroup_basis, BasisError};
+pub use heuristic::{heuristic_unit_group, HeuristicUnitGroup, UnitGroupError};
 pub use search::{search_unit_basis, SearchError};
 
 use num::{BigInt, Integer, One, Signed, Zero};
