@@ -139,6 +139,21 @@ uses exact checks. `UnderGRH` assumes GRH for K and Q. `Inconclusive` leaves
 the corresponding claim open. Unverified class numbers are null in JSON.
 Use `--cutoff X` to override automatic selection and enable verification.
 
+`--verify` also displays the ordinary ideal class group. Each `Cn` denotes
+a cyclic group of order n. For example, these fields both have class number
+four under GRH, with different group structures.
+
+```sh
+cargo run --release --example unit_group -- --verify --auto 14 0 1  # C4
+cargo run --release --example unit_group -- --verify --auto 21 0 1  # C2 x C2
+```
+
+`Verification::class_group_invariant_factors()` computes the invariant factors
+from the verified relation matrix and returns the ordinary class number's
+proof status. In JSON, `verification.class_group` contains `invariant_factors`
+as decimal strings and `proof`. The trivial group has an empty list. If the
+ordinary class number is unresolved, the entire field is null.
+
 For a generating factor base, the relation index h′ is a multiple of h.
 The verifier encloses the regulator R′ from the supplied units and checks
 their torsion generator has exact order w′. The ratio of h′R′/w′ to hR/w
