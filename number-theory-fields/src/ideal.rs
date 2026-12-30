@@ -1,7 +1,7 @@
 use crate::algebraic::Algebraic;
 use crate::mult_table::MultTable;
 use num::{BigInt, BigRational, One, Zero};
-use number_theory_linear::{hnf::HNF, matrix};
+use number_theory_linear::hnf::HNF;
 use std::ops::{Add, Mul};
 
 /// An ideal represented by an HNF. Basis is of Z_K (the integral basis), not of K.
@@ -139,7 +139,7 @@ impl<'mul> FracIdeal<'mul> {
 
     /// Computes the inverse different (the trace dual of the order).
     pub fn inverse_different(table: &'mul MultTable) -> Self {
-        let dual = matrix::inv(&table.trace_matrix()).unwrap();
+        let dual = table.trace_dual_basis();
         let denom = dual.iter().flatten().fold(BigInt::one(), |lcm, x| {
             num::integer::lcm(lcm, x.denom().clone())
         });

@@ -1,23 +1,24 @@
+mod generation;
+pub use generation::{minkowski_bound, verify_generation_for_bound, GenerationCheck};
+
 use num::BigInt;
 use number_theory_elementary::primes;
 
 use number_theory_fields::{
-    mult_table::MultTable,
     prime_decomp::{decompose, PrimeIdealFactor},
     ring_of_integers::RingOfIntegers,
 };
 
 /// Decompositions of small rational primes, grouped in increasing prime order.
 pub struct FactorBase<'mul> {
-    pub(crate) table: &'mul MultTable,
+    pub(crate) ring: &'mul RingOfIntegers,
+    bound: usize,
     groups: Vec<(BigInt, Vec<PrimeIdealFactor<'mul>>)>,
 }
 
 impl<'mul> FactorBase<'mul> {
     /// Includes every factor returned by [`decompose`] for primes p <= bound.
     /// The bound applies to p, so a factor's norm can exceed it.
-    ///
-    /// Requires a monic defining polynomial, as does [`decompose`].
     pub fn new(ring: &'mul RingOfIntegers, bound: usize) -> Self {
         let groups = primes(bound)
             .into_iter()
@@ -28,7 +29,8 @@ impl<'mul> FactorBase<'mul> {
             })
             .collect();
         Self {
-            table: ring.mult_table(),
+            ring,
+            bound,
             groups,
         }
     }

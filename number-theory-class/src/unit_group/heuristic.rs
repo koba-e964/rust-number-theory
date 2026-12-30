@@ -1,4 +1,4 @@
-use num::{BigInt, One, ToPrimitive};
+use num::{BigInt, ToPrimitive};
 use number_theory_fields::{
     embeddings::CEmbeddings, numerical_roots::try_find_roots_reim, polynomial::Polynomial,
     ring_of_integers::RingOfIntegers,
@@ -23,14 +23,13 @@ pub struct HeuristicUnitGroup {
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum UnitGroupError {
-    NonMonicPolynomial,
     NumericalEmbeddings,
     TorsionSearch,
     Search(SearchError),
     Regulator(RegulatorError),
 }
 
-/// Estimate the unit group of a ring defined by a monic irreducible polynomial.
+/// Estimate the unit group of a ring defined by an irreducible polynomial.
 ///
 /// Uses rational primes through `prime_bound` and tries at most `max_candidates`
 /// elements as in [`search_unit_basis`]. Independence and completeness are
@@ -55,9 +54,6 @@ pub fn heuristic_unit_group(
     max_candidates: usize,
 ) -> Result<HeuristicUnitGroup, UnitGroupError> {
     let poly = &ring.theta().min_poly;
-    if !poly.coef_at(poly.deg()).is_one() {
-        return Err(UnitGroupError::NonMonicPolynomial);
-    }
     let coefficients = poly
         .dat
         .iter()
