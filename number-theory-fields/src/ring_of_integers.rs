@@ -2,6 +2,8 @@ use crate::algebraic::Algebraic;
 use crate::integral_basis::find_integral_basis;
 use crate::mult_table::MultTable;
 use crate::order::Order;
+use crate::polynomial::{div_rem_bigrational, Polynomial};
+use num::{BigRational, Signed};
 
 /// The maximal order of Q(theta) and its multiplication table in the same basis.
 pub struct RingOfIntegers {
@@ -31,6 +33,37 @@ impl RingOfIntegers {
         &self.order
     }
 
+    /// Return the numbers of real embeddings and complex conjugate pairs.
+    /// Count real roots by Sturm sign variations at -∞ and +∞, using
+    /// exact arithmetic on the square-free defining polynomial.
+    pub fn signature(&self) -> (usize, usize) {
+        let poly = &self.theta.min_poly;
+        let rational = |p: &Polynomial<num::BigInt>| {
+            Polynomial::from_raw(
+                p.dat
+                    .iter()
+                    .cloned()
+                    .map(BigRational::from_integer)
+                    .collect(),
+            )
+        };
+        let mut a = rational(poly);
+        let mut b = rational(&poly.differential());
+        let mut minus = 0;
+        let mut plus = 0;
+        while !b.dat.is_empty() {
+            let change = a.dat[a.deg()].is_negative() != b.dat[b.deg()].is_negative();
+            plus += usize::from(change);
+            // At -∞ the sign flips for odd degrees.
+            minus += usize::from(change ^ ((a.deg() - b.deg()) % 2 == 1));
+            let remainder = div_rem_bigrational(&a, &b).1;
+            a = b;
+            b = -remainder;
+        }
+        let real = minus - plus;
+        (real, (poly.deg() - real) / 2)
+    }
+
     pub fn mult_table(&self) -> &MultTable {
         &self.mult_table
     }
@@ -39,7 +72,21 @@ impl RingOfIntegers {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::polynomial::Polynomial;
+
+    #[test]
+    fn exact_signatures_include_sturm_degree_drops() {
+        for (coefficients, expected) in [
+            (vec![1, 1], (1, 0)),
+            (vec![1, -3, 0, 1], (3, 0)),
+            (vec![-7, 0, 0, 1], (1, 1)),
+            (vec![1, 0, 0, 0, 1], (0, 2)),
+            (vec![-2, 0, 0, 0, 1], (2, 1)),
+        ] {
+            let poly = Polynomial::from_raw(coefficients.into_iter().map(Into::into).collect());
+            let ring = RingOfIntegers::new(Algebraic::new(poly));
+            assert_eq!(ring.signature(), expected);
+        }
+    }
 
     #[test]
     fn multiplication_uses_the_maximal_order_basis() {

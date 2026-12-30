@@ -33,7 +33,7 @@ impl FactorBase<'_> {
         minimum: usize,
     ) -> Result<Vec<Relation>, RelationError> {
         let width = self.column_count();
-        let degree = self.table.deg();
+        let degree = self.ring.mult_table().deg();
         let mut relations = Vec::new();
         for (p, start, factors) in self.decompositions() {
             let mut generator = vec![BigInt::zero(); degree];
@@ -64,7 +64,7 @@ impl FactorBase<'_> {
         candidates: impl Iterator<Item = Vec<BigInt>>,
     ) -> Result<(), RelationError> {
         let width = self.column_count();
-        let degree = self.table.deg();
+        let degree = self.ring.mult_table().deg();
         for generator in candidates {
             if generator.len() != degree {
                 return Err(RelationError::WrongDimension {
@@ -83,7 +83,7 @@ impl FactorBase<'_> {
     }
 
     fn factor_principal(&self, generator: &[BigInt], width: usize) -> Option<Vec<BigInt>> {
-        let mut remaining = self.table.norm(generator).abs();
+        let mut remaining = self.ring.mult_table().norm(generator).abs();
         if remaining.is_zero() {
             return None;
         }

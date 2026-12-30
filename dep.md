@@ -50,6 +50,9 @@ Modules in a section below can depend on modules in sections above.
 - class/regulator
 - class/factor_base
 
+## factor base generation
+- class/factor_base/generation
+
 ## principal ideal relations
 - class/relations
 

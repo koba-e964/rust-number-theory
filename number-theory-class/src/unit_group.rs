@@ -195,7 +195,7 @@ impl<'mul> FactorBase<'mul> {
         let mut rows = Vec::with_capacity(relations.len());
         for (row, relation) in relations.iter().enumerate() {
             if relation.exponents.len() != width
-                || relation.generator.len() != self.table.deg()
+                || relation.generator.len() != self.ring.mult_table().deg()
                 || relation.generator.iter().all(Zero::is_zero)
             {
                 return Err(UnitError::InvalidRelation { row });
@@ -214,7 +214,7 @@ impl<'mul> FactorBase<'mul> {
                     .map(|(relation, power)| (relation.generator.as_slice(), power))
                     .collect();
                 FactoredUnitCandidate {
-                    table: self.table,
+                    table: self.ring.mult_table(),
                     kernel_row,
                     factors,
                 }
