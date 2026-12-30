@@ -63,9 +63,10 @@ For the field defined by x² − 2, run
 cargo run --example unit_group -- 2 3 -2 0 1
 ```
 
-The first two arguments bound the rational primes (inclusive) and the number
-of candidates to try. The remaining arguments give the coefficients of a
-monic irreducible polynomial, starting with the constant term.
+The first argument is an inclusive rational prime bound or `auto` for the
+Minkowski bound. The second limits the candidates for the unit search.
+The remaining arguments give the coefficients of a monic irreducible
+polynomial, starting with the constant term.
 
 Generator coordinates refer to the printed integral basis. In this example
 the torsion order is 2, the free rank is 1, and the subgroup regulator is
@@ -91,6 +92,25 @@ The order, rank and approximate `subgroup_regulator` are JSON numbers.
 Errors go to standard error and set a nonzero exit status.
 
 ### Verify units and class numbers
+
+For Q(√−255255), let the example choose the prime bound and start with 400
+candidates.
+
+```sh
+cargo run --release --example unit_group -- --verify auto 400 255255 0 1
+```
+
+The Minkowski bound is 321 here. Automatic selection is limited to 10000
+because the relation matrices can grow quadratically in the base size.
+An explicit prime bound overrides this limit.
+
+During verification the second argument is the initial relation search
+budget. If the relation matrix lacks full rank, the search doubles its
+budget up to eight times, retaining prior relations. The example above
+tries 400, 800, 1600 and 3200 candidates cumulatively. A zero budget
+uses only the rational prime relations. Use `--max-doublings 0` for a
+fixed budget or `--max-doublings N` to change the retry limit. Exhaustion
+reports `RelationRank`. Other inconclusive results do not trigger retries.
 
 ```sh
 cargo run --example unit_group -- --verify 2 3 -2 0 1

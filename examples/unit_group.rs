@@ -4,7 +4,8 @@ mod unit_input;
 
 use rust_number_theory::class::factor_base::{verify_generation_for_bound, GenerationCheck};
 use rust_number_theory::class::unit_group::{
-    heuristic_unit_group, verify_unit_group, Proof, SearchError, UnitGroupError, Verification,
+    heuristic_unit_group, verify_unit_group, Proof, RelationSearch, SearchError, UnitGroupError,
+    Verification,
 };
 use rust_number_theory::{class::unit_group::HeuristicUnitGroup, ring_of_integers::RingOfIntegers};
 use serde_json::{json, Value};
@@ -88,6 +89,9 @@ fn verification_json(result: &Verification) -> Value {
         "class_number": result.class_number.as_ref().map(number),
         "narrow_class_number": result.narrow_class_number.as_ref().map(number),
         "signature_rank": result.signature_rank,
+        "prime_bound": result.prime_bound,
+        "relation_candidates": result.relation_candidates,
+        "relation_doublings": result.relation_doublings,
         "relation_index": result.relation_index.as_ref().map(ToString::to_string),
         "cutoff": result.cutoff,
         "inconclusive": result.inconclusive.map(|why| format!("{why:?}")),
@@ -95,6 +99,10 @@ fn verification_json(result: &Verification) -> Value {
 }
 
 fn print_verification(result: &Verification) {
+    println!(
+        "Relation search: prime bound = {}, candidates = {}, doublings = {}",
+        result.prime_bound, result.relation_candidates, result.relation_doublings
+    );
     println!("Unit group completeness: {}", proof_name(result.units));
     if let Some(x) = result.cutoff {
         println!("Analytic comparison assumes GRH for K and Q (X = {x})");
@@ -118,10 +126,19 @@ fn run() -> Result<(), String> {
     let mut emit_json = false;
     let mut verify = false;
     let mut cutoff = None;
+    let mut max_doublings = None;
     while let Some(arg) = args.next_if(|s| s.starts_with("--")) {
         match arg.as_str() {
             "--json" => emit_json = true,
             "--verify" => verify = true,
+            "--max-doublings" => {
+                verify = true;
+                max_doublings = Some(
+                    args.next()
+                        .and_then(|s| s.parse::<u8>().ok())
+                        .ok_or("Expected --max-doublings N with 0 <= N <= 255")?,
+                );
+            }
             "--cutoff" => {
                 verify = true;
                 cutoff = Some(
@@ -134,19 +151,25 @@ fn run() -> Result<(), String> {
             _ => return Err(format!("Unknown option: {arg}")),
         }
     }
-    let (ring, prime_bound, max_candidates) =
-        unit_input::parse("unit_group [--json] [--verify] [--cutoff X]", args)?;
+    let (ring, prime_bound, max_candidates) = unit_input::parse(
+        "unit_group [--json] [--verify] [--cutoff X] [--max-doublings N]",
+        args,
+    )?;
     let group =
         heuristic_unit_group(&ring, prime_bound, max_candidates).map_err(|error| match error {
             UnitGroupError::Search(SearchError::InsufficientRank { found, required }) => format!(
-                "Found rank {found} of {required}. Try increasing MAX_CANDIDATES or PRIME_BOUND."
+                "Found rank {found} of {required}. Try increasing CANDIDATES or PRIME_BOUND."
             ),
             _ => format!("Unit group computation failed: {error:?}"),
         })?;
 
     let verification = if verify {
+        let mut search = RelationSearch::from(max_candidates);
+        if let Some(limit) = max_doublings {
+            search.max_doublings = limit;
+        }
         Some(
-            verify_unit_group(&ring, &group, prime_bound, max_candidates, cutoff)
+            verify_unit_group(&ring, &group, prime_bound, search, cutoff)
                 .map_err(|error| format!("Verification failed: {error:?}"))?,
         )
     } else {
@@ -264,4 +287,13 @@ fn verification_json_separates_unit_and_class_number_proofs() {
     let json = verification_json(&missing);
     assert_eq!(json["inconclusive"], "FactorBaseGeneration");
     assert!(json["class_number"].is_null());
+}
+
+#[test]
+fn automatic_bound_uses_the_field_discriminant() {
+    let args = ["auto", "400", "255255", "0", "1"]
+        .into_iter()
+        .map(String::from);
+    let (_, bound, initial) = unit_input::parse("unit_group", args).unwrap();
+    assert_eq!((bound, initial), (321, 400));
 }

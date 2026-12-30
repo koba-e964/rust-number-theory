@@ -39,6 +39,25 @@ pub enum VerificationError {
     Formula(FormulaError),
 }
 
+/// Limits for collecting principal relations during verification.
+/// A positive initial budget doubles only after a rank-deficient checkpoint.
+/// Zero tries just the rational prime relations. Set `max_doublings` to zero
+/// for a fixed budget.
+#[derive(Clone, Copy, Debug)]
+pub struct RelationSearch {
+    pub initial_candidates: usize,
+    pub max_doublings: u8,
+}
+
+impl From<usize> for RelationSearch {
+    fn from(initial_candidates: usize) -> Self {
+        Self {
+            initial_candidates,
+            max_doublings: 8,
+        }
+    }
+}
+
 /// Evidence for the supplied units and the exact relations collected here.
 /// Class numbers are returned only when proved with the indicated assumptions.
 #[derive(Debug)]
@@ -48,6 +67,10 @@ pub struct Verification {
     pub narrow_class_number: Option<(BigInt, Proof)>,
     pub signature_rank: usize,
     pub generation: GenerationCheck,
+    pub prime_bound: usize,
+    /// Total search elements examined, excluding rational prime relations.
+    pub relation_candidates: usize,
+    pub relation_doublings: u8,
     /// Rows in factor base order. Only a presentation of the ordinary
     /// class group when `class_number` is present, under the same assumptions.
     pub relation_hnf: Option<HNF>,
@@ -96,11 +119,14 @@ fn index_one(candidate: &LogInterval, actual: &LogInterval, log: &BinaryLog) -> 
 
 // HNF::new also builds a square transformation matrix. Reduce in
 // batches so its dimension is bounded by the base size plus one batch.
-fn relation_hnf(base: &FactorBase<'_>, max_candidates: usize) -> Result<HNF, RelationError> {
+fn relation_hnf(
+    base: &FactorBase<'_>,
+    search: RelationSearch,
+) -> Result<(HNF, usize, u8), RelationError> {
     let degree = base.ring.order().deg();
     let width = base.column_count();
     if width == 0 {
-        return Ok(HNF::new(&[]));
+        return Ok((HNF::new(&[]), 0, 0));
     }
     let mut rows: Vec<_> = base
         .collect_relations([], 0, 0)?
@@ -108,24 +134,41 @@ fn relation_hnf(base: &FactorBase<'_>, max_candidates: usize) -> Result<HNF, Rel
         .map(|r| r.exponents)
         .collect();
     let mut candidates = search_elements(degree);
-    let mut remaining = if degree == 1 { 0 } else { max_candidates };
+    let mut target = if degree == 1 {
+        0
+    } else {
+        search.initial_candidates
+    };
+    let mut examined = 0;
+    let mut doublings = 0;
     loop {
-        let count = remaining.min(64);
+        let count = (target - examined).min(64);
         let mut batch = Vec::new();
         base.extend_relations(&mut batch, candidates.by_ref().take(count))?;
         rows.extend(batch.into_iter().map(|r| r.exponents));
-        remaining -= count;
+        examined += count;
         let hnf = HNF::new(&rows);
-        if remaining == 0 || (hnf.dim() == width && hnf.determinant().is_one()) {
-            return Ok(hnf);
+        let full_rank = hnf.dim() == width;
+        if full_rank && hnf.determinant().is_one() {
+            return Ok((hnf, examined, doublings));
         }
+        if examined == target {
+            let next = target.saturating_mul(2);
+            if full_rank || doublings == search.max_doublings || next == target {
+                return Ok((hnf, examined, doublings));
+            }
+            target = next;
+            doublings += 1;
+        }
+        // Preserve the lattice and iterator position across retries.
         rows = hnf.into_vecs();
     }
 }
 
 /// Verify generators in the given ring independently of their heuristic
 /// regulator. Collect relations over rational primes through `prime_bound`
-/// with up to `max_candidates` search elements. Check generation with up to 100
+/// using [`RelationSearch`]. Passing a candidate count directly allows up
+/// to eight doublings on rank deficiency. Check generation with up to 100
 /// extra prime decompositions. Use `None` for automatic GRH cutoff selection.
 ///
 /// A proven relation index is the ordinary class number. The corresponding
@@ -148,7 +191,7 @@ pub fn verify_unit_group(
     ring: &RingOfIntegers,
     group: &HeuristicUnitGroup,
     prime_bound: usize,
-    max_candidates: usize,
+    search: impl Into<RelationSearch>,
     cutoff: Option<usize>,
 ) -> Result<Verification, VerificationError> {
     let table = ring.mult_table();
@@ -177,6 +220,9 @@ pub fn verify_unit_group(
         narrow_class_number: None,
         signature_rank,
         generation,
+        prime_bound,
+        relation_candidates: 0,
+        relation_doublings: 0,
         relation_index: None,
         relation_hnf: None,
         cutoff: None,
@@ -201,7 +247,10 @@ pub fn verify_unit_group(
         result.inconclusive = Some(Inconclusive::FactorBaseGeneration);
         return Ok(result);
     }
-    let hnf = relation_hnf(&base, max_candidates).map_err(VerificationError::Relations)?;
+    let (hnf, examined, doublings) =
+        relation_hnf(&base, search.into()).map_err(VerificationError::Relations)?;
+    result.relation_candidates = examined;
+    result.relation_doublings = doublings;
     if hnf.dim() != base.column_count() {
         result.inconclusive = Some(Inconclusive::RelationRank);
         return Ok(result);
@@ -356,6 +405,41 @@ mod tests {
         let partial = verify_unit_group(&ring, &group, 3, 0, None).unwrap();
         assert_eq!(partial.inconclusive, Some(Inconclusive::RelationRank));
         assert_eq!(partial.class_number, None);
+    }
+
+    #[test]
+    fn rank_retry_extends_the_same_search_and_stops_at_full_rank() {
+        let ring = field(&[5, 0, 1]);
+        let base = FactorBase::new(&ring, 3);
+        // The second element -1 + sqrt(-5) connects the primes over 2 and 3.
+        let fixed = |initial_candidates| RelationSearch {
+            initial_candidates,
+            max_doublings: 0,
+        };
+        let (partial, examined, retries) = relation_hnf(&base, fixed(1)).unwrap();
+        assert_eq!((examined, retries), (1, 0));
+        assert!(partial.dim() < base.column_count());
+        let (full, examined, retries) = relation_hnf(&base, 1.into()).unwrap();
+        assert_eq!((examined, retries), (2, 1));
+        assert_eq!(full.dim(), base.column_count());
+        assert_eq!(full.determinant(), 2.into());
+        assert_eq!(full, relation_hnf(&base, fixed(2)).unwrap().0);
+    }
+
+    #[test]
+    fn exhausted_doublings_leave_rank_inconclusive() {
+        let ring = field(&[255255, 0, 1]);
+        let group = heuristic_unit_group(&ring, 321, 1).unwrap();
+        let search = RelationSearch {
+            initial_candidates: 1,
+            max_doublings: 2,
+        };
+        let result = verify_unit_group(&ring, &group, 321, search, None).unwrap();
+        assert_eq!(result.inconclusive, Some(Inconclusive::RelationRank));
+        assert_eq!(result.relation_candidates, 4);
+        assert_eq!(result.relation_doublings, 2);
+        assert!(result.class_number.is_none());
+        assert!(result.cutoff.is_none());
     }
 
     #[test]
