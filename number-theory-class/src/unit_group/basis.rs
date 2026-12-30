@@ -1,8 +1,9 @@
-use num::{BigInt, One, Signed, Zero};
+use num::{BigInt, One, Signed};
 use number_theory_fields::{embeddings::CEmbeddings, ring_of_integers::RingOfIntegers};
 
 use super::multiply_power;
 use crate::regulator::{unit_logs, RegulatorError};
+use crate::roots_of_unity::torsion_order;
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum BasisError {
@@ -81,17 +82,7 @@ pub fn unit_subgroup_basis(
         }
 
         if logs.iter().all(|x| x.abs() < 1e-8) {
-            // A primitive m-th root in degree n has phi(m) <= n and
-            // phi(m)^2 >= m/2. Check the order exactly before dropping it.
-            let mut power = units[k].clone();
-            let mut order = 1;
-            while !(power[0].is_one() && power[1..].iter().all(Zero::is_zero)) {
-                if order >= 2 * n * n {
-                    return Err(BasisError::InsufficientPrecision);
-                }
-                power = table.mul(&power, &units[k]);
-                order += 1;
-            }
+            torsion_order(table, &units[k]).ok_or(BasisError::InsufficientPrecision)?;
             units.swap_remove(k);
             continue;
         }
