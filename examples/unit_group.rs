@@ -163,6 +163,16 @@ fn report_progress(start: Instant, verbose: bool) -> impl FnMut(VerificationProg
                 }
                 format!("Relations: {examined}/{target} candidates, rank {rank}/{columns}")
             }
+            CheckingIndex { examined } => {
+                format!("Checking relation index after {examined} candidates")
+            }
+            ExtendingIndex {
+                examined,
+                target,
+                doublings,
+            } => format!(
+                "Product too large: doubling #{doublings}, {examined} -> {target} candidates"
+            ),
             Regulator => "Bounding the regulator".to_owned(),
             AnalyticComparison { cutoff } => {
                 format!("Comparing with the GRH class number formula (X = {cutoff})")

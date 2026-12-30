@@ -40,7 +40,8 @@ pub enum VerificationError {
 }
 
 /// Limits for collecting principal relations during verification.
-/// A positive initial budget doubles only after a rank-deficient checkpoint.
+/// A positive budget can double when the rank is deficient or the
+/// candidate product still exceeds the analytic upper bound.
 /// Zero tries just the rational prime relations. Set `max_doublings` to zero
 /// for a fixed budget.
 #[derive(Clone, Copy, Debug)]
@@ -77,6 +78,16 @@ pub enum VerificationProgress {
         target: usize,
         rank: usize,
         columns: usize,
+    },
+    /// A new full-rank relation index is being tested.
+    CheckingIndex {
+        examined: usize,
+    },
+    /// The candidate product exceeds the analytic upper bound at a checkpoint.
+    ExtendingIndex {
+        examined: usize,
+        target: usize,
+        doublings: u8,
     },
     Regulator,
     AnalyticComparison {
@@ -143,20 +154,92 @@ fn index_one(candidate: &LogInterval, actual: &LogInterval, log: &BinaryLog) -> 
         && candidate.upper < &actual.lower + ln_two.lower
 }
 
+// The unit basis, torsion order and analytic estimate are fixed throughout
+// a relation search. Only the factor h′ in h′R′/w′ changes.
+struct IndexComparison {
+    regulator_over_torsion: (Q, Q),
+    cutoff: usize,
+    actual: LogInterval,
+    log: BinaryLog,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Decision {
+    Verified,
+    // Finish the current budget, without doubling for a precision or unit issue.
+    Unresolved,
+    // The product is too large. Missing relations are one possible cause.
+    TooLarge,
+}
+
+impl IndexComparison {
+    fn prepare(
+        ring: &RingOfIntegers,
+        group: &HeuristicUnitGroup,
+        emb: &PreciseLogEmbeddings<'_>,
+        cutoff: Option<usize>,
+        progress: &mut impl FnMut(VerificationProgress),
+    ) -> Result<Option<Self>, VerificationError> {
+        progress(VerificationProgress::Regulator);
+        let mut logs = Vec::new();
+        for unit in &group.free_basis {
+            let mut row = emb
+                .element_logs(unit)
+                .map_err(VerificationError::Precision)?;
+            row.pop();
+            logs.push(row);
+        }
+        let (lo, hi) = regulator_bounds(&logs);
+        if lo.is_zero() {
+            return Ok(None);
+        }
+        let x = match cutoff {
+            Some(x) => x,
+            None => automatic_cutoff(ring).map_err(VerificationError::Formula)?,
+        };
+
+        progress(VerificationProgress::AnalyticComparison { cutoff: x });
+        let actual = grh_estimate(ring, x)
+            .map_err(VerificationError::Formula)?
+            .log_h_regulator_over_torsion(ClassGroupKind::Ordinary);
+        let w = BigInt::from(group.torsion.order);
+        Ok(Some(Self {
+            regulator_over_torsion: (lo / &w, hi / w),
+            cutoff: x,
+            actual,
+            log: BinaryLog::new(128),
+        }))
+    }
+
+    fn check(&self, index: &BigInt) -> Decision {
+        let (lo, hi) = &self.regulator_over_torsion;
+        let candidate = LogInterval {
+            lower: self.log.bounds(lo * index).lower,
+            upper: self.log.bounds(hi * index).upper,
+        };
+        if index_one(&candidate, &self.actual, &self.log) {
+            Decision::Verified
+        } else if candidate.lower > self.actual.upper {
+            Decision::TooLarge
+        } else {
+            Decision::Unresolved
+        }
+    }
+}
+
 // HNF::new also builds a square transformation matrix. Reduce in
 // batches so its dimension is bounded by the base size plus one batch.
-fn relation_hnf(
+fn relation_hnf<P: FnMut(VerificationProgress)>(
     base: &FactorBase<'_>,
     search: RelationSearch,
-    progress: &mut impl FnMut(VerificationProgress),
-) -> Result<(HNF, usize, u8), RelationError> {
+    progress: &mut P,
+    mut check: impl FnMut(&BigInt, &mut P) -> Result<Decision, VerificationError>,
+) -> Result<(HNF, usize, u8), VerificationError> {
     let degree = base.ring.order().deg();
     let width = base.column_count();
-    if width == 0 {
-        return Ok((HNF::new(&[]), 0, 0));
-    }
     let mut rows: Vec<_> = base
-        .collect_relations([], 0, 0)?
+        .collect_relations([], 0, 0)
+        .map_err(VerificationError::Relations)?
         .into_iter()
         .map(|r| r.exponents)
         .collect();
@@ -168,15 +251,24 @@ fn relation_hnf(
     };
     let mut examined = 0;
     let mut doublings = 0;
+    let mut previous = None;
+    let mut decision = Decision::Unresolved;
     progress(VerificationProgress::Search {
         examined,
         target,
         doublings,
     });
+    // If every prime has only one factor, the rational rows already
+    // have full rank. This also handles the empty factor base.
+    let mut count = if rows.len() == width {
+        0
+    } else {
+        target.min(64)
+    };
     loop {
-        let count = (target - examined).min(64);
         let mut batch = Vec::new();
-        base.extend_relations(&mut batch, candidates.by_ref().take(count))?;
+        base.extend_relations(&mut batch, candidates.by_ref().take(count))
+            .map_err(VerificationError::Relations)?;
         rows.extend(batch.into_iter().map(|r| r.exponents));
         examined += count;
         let hnf = HNF::new(&rows);
@@ -187,23 +279,43 @@ fn relation_hnf(
             columns: width,
         });
         let full_rank = hnf.dim() == width;
-        if full_rank && hnf.determinant().is_one() {
-            return Ok((hnf, examined, doublings));
+        if full_rank {
+            let index = hnf.determinant().abs();
+            if previous.as_ref() != Some(&index) {
+                progress(VerificationProgress::CheckingIndex { examined });
+                decision = check(&index, progress)?;
+                // More relations cannot lower an index of one.
+                if decision == Decision::Verified || index.is_one() {
+                    return Ok((hnf, examined, doublings));
+                }
+                previous = Some(index);
+            }
         }
         if examined == target {
             let next = target.saturating_mul(2);
-            if full_rank || doublings == search.max_doublings || next == target {
+            if (full_rank && decision != Decision::TooLarge)
+                || doublings == search.max_doublings
+                || next == target
+            {
                 return Ok((hnf, examined, doublings));
             }
             target = next;
             doublings += 1;
-            progress(VerificationProgress::Search {
-                examined,
-                target,
-                doublings,
+            progress(if full_rank {
+                VerificationProgress::ExtendingIndex {
+                    examined,
+                    target,
+                    doublings,
+                }
+            } else {
+                VerificationProgress::Search {
+                    examined,
+                    target,
+                    doublings,
+                }
             });
         }
-        // Preserve the lattice and iterator position across retries.
+        count = (target - examined).min(64);
         rows = hnf.into_vecs();
     }
 }
@@ -211,7 +323,8 @@ fn relation_hnf(
 /// Verify generators in the given ring independently of their heuristic
 /// regulator. Collect relations over rational primes through `prime_bound`
 /// using [`RelationSearch`]. Passing a candidate count directly allows up
-/// to eight doublings on rank deficiency. Check generation with up to 100
+/// to eight doublings. Stop on the first certified full-rank index and
+/// reuse analytic bounds if it changes. Check generation with up to 100
 /// extra prime decompositions. Use `None` for automatic GRH cutoff selection.
 ///
 /// A proven relation index is the ordinary class number. The corresponding
@@ -305,76 +418,66 @@ pub fn verify_unit_group_with_progress(
         result.inconclusive = Some(Inconclusive::FactorBaseGeneration);
         return Ok(result);
     }
+    let mut comparison: Option<IndexComparison> = None;
     let (hnf, examined, doublings) =
-        relation_hnf(&base, search.into(), &mut progress).map_err(VerificationError::Relations)?;
+        relation_hnf(&base, search.into(), &mut progress, |index, progress| {
+            if index.is_one() {
+                result.class_number = Some((index.clone(), Proof::Unconditional));
+                if signature_rank == real || result.units == Proof::Unconditional {
+                    result.narrow_class_number =
+                        Some((index << (real - signature_rank), Proof::Unconditional));
+                }
+                if result.units == Proof::Unconditional {
+                    result.inconclusive = None;
+                    return Ok(Decision::Verified);
+                }
+            }
+            if group.free_basis.len() != rank {
+                result.inconclusive = Some(Inconclusive::UnitRank);
+                return Ok(Decision::Unresolved);
+            }
+            if result.inconclusive == Some(Inconclusive::RegulatorIncludesZero) {
+                return Ok(Decision::Unresolved);
+            }
+            let comparison = match &comparison {
+                Some(cached) => cached,
+                None => {
+                    let Some(bounds) =
+                        IndexComparison::prepare(ring, group, &emb, cutoff, progress)?
+                    else {
+                        result.inconclusive = Some(Inconclusive::RegulatorIncludesZero);
+                        return Ok(Decision::Unresolved);
+                    };
+                    result.cutoff = Some(bounds.cutoff);
+                    comparison.insert(bounds)
+                }
+            };
+            // The ratio is the product of the indices for relations, free units and torsion.
+            let decision = comparison.check(index);
+            if decision == Decision::Verified {
+                result.inconclusive = None;
+                if result.units != Proof::Unconditional {
+                    result.units = Proof::UnderGrh;
+                }
+                result
+                    .class_number
+                    .get_or_insert((index.clone(), Proof::UnderGrh));
+                result
+                    .narrow_class_number
+                    .get_or_insert((index << (real - signature_rank), Proof::UnderGrh));
+            } else {
+                result.inconclusive = Some(Inconclusive::IndexNotResolved);
+            }
+            Ok(decision)
+        })?;
     result.relation_candidates = examined;
     result.relation_doublings = doublings;
     if hnf.dim() != base.column_count() {
         result.inconclusive = Some(Inconclusive::RelationRank);
-        return Ok(result);
+    } else {
+        result.relation_index = Some(hnf.determinant().abs());
+        result.relation_hnf = Some(hnf);
     }
-    let index = hnf.determinant().abs();
-    result.relation_hnf = Some(hnf);
-    result.relation_index = Some(index.clone());
-    if index.is_one() {
-        result.class_number = Some((index.clone(), Proof::Unconditional));
-        if signature_rank == real || result.units == Proof::Unconditional {
-            result.narrow_class_number =
-                Some((&index << (real - signature_rank), Proof::Unconditional));
-        }
-        if result.units == Proof::Unconditional {
-            return Ok(result);
-        }
-    }
-    if group.free_basis.len() != rank {
-        result.inconclusive = Some(Inconclusive::UnitRank);
-        return Ok(result);
-    }
-    progress(VerificationProgress::Regulator);
-    let mut logs = Vec::new();
-    for unit in &group.free_basis {
-        let mut row = emb
-            .element_logs(unit)
-            .map_err(VerificationError::Precision)?;
-        row.pop();
-        logs.push(row);
-    }
-    let (lo, hi) = regulator_bounds(&logs);
-    if lo.is_zero() {
-        result.inconclusive = Some(Inconclusive::RegulatorIncludesZero);
-        return Ok(result);
-    }
-
-    // (h' R'/w') / (h R/w) is the product of three positive integral
-    // indices: missing relations, missing free units, and missing torsion.
-    let scale = Q::new(index.clone(), group.torsion.order.into());
-    let log = BinaryLog::new(128);
-    let candidate = LogInterval {
-        lower: log.bounds(lo * &scale).lower,
-        upper: log.bounds(hi * scale).upper,
-    };
-    let x = match cutoff {
-        Some(x) => x,
-        None => automatic_cutoff(ring).map_err(VerificationError::Formula)?,
-    };
-    result.cutoff = Some(x);
-    progress(VerificationProgress::AnalyticComparison { cutoff: x });
-    let actual = grh_estimate(ring, x)
-        .map_err(VerificationError::Formula)?
-        .log_h_regulator_over_torsion(ClassGroupKind::Ordinary);
-    if !index_one(&candidate, &actual, &log) {
-        result.inconclusive = Some(Inconclusive::IndexNotResolved);
-        return Ok(result);
-    }
-    if result.units != Proof::Unconditional {
-        result.units = Proof::UnderGrh;
-    }
-    result
-        .class_number
-        .get_or_insert((index.clone(), Proof::UnderGrh));
-    result
-        .narrow_class_number
-        .get_or_insert((index << (real - signature_rank), Proof::UnderGrh));
     Ok(result)
 }
 
@@ -476,12 +579,16 @@ mod tests {
             initial_candidates,
             max_doublings: 0,
         };
-        let (partial, examined, retries) = relation_hnf(&base, fixed(1), &mut |_| {}).unwrap();
+        let (partial, examined, retries) =
+            relation_hnf(&base, fixed(1), &mut |_| {}, |_, _| Ok(Decision::Verified)).unwrap();
         assert_eq!((examined, retries), (1, 0));
         assert!(partial.dim() < base.column_count());
         let mut events = Vec::new();
         let (full, examined, retries) =
-            relation_hnf(&base, 1.into(), &mut |e| events.push(e)).unwrap();
+            relation_hnf(&base, 1.into(), &mut |e| events.push(e), |_, _| {
+                Ok(Decision::Verified)
+            })
+            .unwrap();
         use VerificationProgress::{Batch, Search};
         assert_eq!(
             events,
@@ -508,12 +615,18 @@ mod tests {
                     rank: 3,
                     columns: 3
                 },
+                VerificationProgress::CheckingIndex { examined: 2 },
             ]
         );
         assert_eq!((examined, retries), (2, 1));
         assert_eq!(full.dim(), base.column_count());
         assert_eq!(full.determinant(), 2.into());
-        assert_eq!(full, relation_hnf(&base, fixed(2), &mut |_| {}).unwrap().0);
+        assert_eq!(
+            full,
+            relation_hnf(&base, fixed(2), &mut |_| {}, |_, _| Ok(Decision::Verified))
+                .unwrap()
+                .0
+        );
     }
 
     #[test]
@@ -530,6 +643,75 @@ mod tests {
         assert_eq!(result.relation_doublings, 2);
         assert!(result.class_number.is_none());
         assert!(result.cutoff.is_none());
+    }
+
+    #[test]
+    fn rechecks_a_smaller_index_without_recomputing_bounds() {
+        // In Q(√−6), (2) and (3) give index 4. The relation from √−6
+        // reduces it to the true class number 2.
+        let ring = field(&[6, 0, 1]);
+        let group = heuristic_unit_group(&ring, 3, 0).unwrap();
+        let initial = verify_unit_group(&ring, &group, 3, 0, None).unwrap();
+        assert_eq!(initial.relation_index, Some(4.into()));
+        assert_eq!(initial.inconclusive, Some(Inconclusive::IndexNotResolved));
+        let mut checks = Vec::new();
+        let mut regulators = 0;
+        let mut estimates = 0;
+        let result = verify_unit_group_with_progress(&ring, &group, 3, 400, None, |e| match e {
+            VerificationProgress::Regulator => regulators += 1,
+            VerificationProgress::AnalyticComparison { .. } => estimates += 1,
+            VerificationProgress::CheckingIndex { examined } => checks.push(examined),
+            _ => (),
+        })
+        .unwrap();
+        assert_eq!(checks, [0, 64]);
+        assert_eq!((regulators, estimates), (1, 1));
+        assert_eq!(result.relation_candidates, 64);
+        assert_eq!(result.inconclusive, None);
+        assert_eq!(result.class_number, Some((2.into(), UnderGrh)));
+        assert_eq!(result.relation_hnf.unwrap().determinant(), 2.into());
+    }
+
+    #[test]
+    fn unchanged_index_is_checked_once_even_if_precision_is_too_low() {
+        let ring = field(&[5, 0, 1]);
+        let group = heuristic_unit_group(&ring, 2, 0).unwrap();
+        let mut checks = 0;
+        let result = verify_unit_group_with_progress(&ring, &group, 2, 200, Some(69), |event| {
+            if matches!(event, VerificationProgress::CheckingIndex { .. }) {
+                checks += 1;
+            }
+        })
+        .unwrap();
+        assert_eq!(checks, 1);
+        assert_eq!(result.relation_candidates, 200);
+        assert_eq!(result.relation_doublings, 0);
+        assert_eq!(result.inconclusive, Some(Inconclusive::IndexNotResolved));
+        assert_eq!(result.class_number, None);
+    }
+
+    #[test]
+    fn full_rank_at_a_checkpoint_can_still_need_more_relations() {
+        let ring = field(&[6, 0, 1]);
+        let base = FactorBase::new(&ring, 3);
+        // Force an unresolved overestimate at every index to test the retry cap.
+        let mut events = Vec::new();
+        let (_, examined, doublings) = relation_hnf(
+            &base,
+            RelationSearch {
+                initial_candidates: 1,
+                max_doublings: 1,
+            },
+            &mut |e| events.push(e),
+            |_, _| Ok(Decision::TooLarge),
+        )
+        .unwrap();
+        assert_eq!((examined, doublings), (2, 1));
+        assert!(events.contains(&VerificationProgress::ExtendingIndex {
+            examined: 1,
+            target: 2,
+            doublings: 1
+        }));
     }
 
     #[test]

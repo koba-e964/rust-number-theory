@@ -111,13 +111,20 @@ The Minkowski bound is 321 here. Automatic selection is limited to 10000
 because the relation matrices can grow quadratically in the base size.
 An explicit prime bound overrides this limit.
 
-During verification the second argument is the initial relation search
-budget. If the relation matrix lacks full rank, the search doubles its
-budget up to eight times, retaining prior relations. The example above
-tries 400, 800, 1600 and 3200 candidates cumulatively. A zero budget
-uses only the rational prime relations. Use `--max-doublings 0` for a
-fixed budget or `--max-doublings N` to change the retry limit. Exhaustion
-reports `RelationRank`. Other inconclusive results do not trigger retries.
+Verification checks the initial rational prime relations and then batches
+of up to 64 candidates. At full rank it checks the relation index and
+stops on success. If more relations are needed, it reuses the regulator
+and analytic bounds and repeats the comparison only when the index changes.
+An index of one cannot decrease further.
+
+The second positional argument sets the initial search budget. Verification
+can double it up to eight times if rank is deficient or the candidate product
+exceeds the analytic upper bound. In the example above the budget grows
+from 400 to 3200, but verification succeeds after 1792 candidates.
+A zero budget uses only the rational prime relations. Use
+`--max-doublings 0` for a fixed budget or `--max-doublings N` to change
+the retry limit. An exhausted search distinguishes `RelationRank` from
+`IndexNotResolved`.
 
 ```sh
 cargo run --example unit_group -- --verify 2 3 -2 0 1
