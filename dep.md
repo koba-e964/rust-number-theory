@@ -45,7 +45,11 @@ Modules in a section below can depend on modules in sections above.
 - prime_decomp/simple
 - prime_decomp/bl
 
+## logarithm intervals
+- class/logarithm
+
 ## ideal class group and units
+- class/class_number
 - class/roots_of_unity
 - class/regulator
 - class/factor_base
@@ -62,6 +66,9 @@ Modules in a section below can depend on modules in sections above.
 
 ## logarithmic embeddings of factored candidates
 - class/unit_group/precise
+
+## real signs and unit signatures
+- class/unit_group/precise/signs
 
 ## unit subgroup saturation
 - class/unit_group/saturation

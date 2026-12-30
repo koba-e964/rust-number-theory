@@ -89,3 +89,25 @@ Entries in these rows and coordinates in `torsion.generator` and `free_basis`
 are strings to preserve exact values such as `"1/2"` and large integers.
 The order, rank and approximate `subgroup_regulator` are JSON numbers.
 Errors go to standard error and set a nonzero exit status.
+
+### Ordinary and narrow class number formulas
+
+The first argument is the prime-power cutoff X (at least 69). The rest
+are the same arguments as for `unit_group`.
+
+```sh
+cargo run --example class_number_formula -- 1024 2 3 -2 0 1
+cargo run --example class_number_formula -- 1024 13 24 -3 0 1
+```
+
+The intervals for log(h R) and log(h⁺ R⁺) assume GRH for the zeta functions
+of K and Q, using [Belabas and Friedman, Theorem 1](https://arxiv.org/abs/1305.0035).
+R⁺ uses totally positive units. In totally imaginary fields the example
+also assumes that the candidate torsion generator has maximal order.
+The library can bound log(h R / w) without this extra assumption.
+
+The signature rank includes −1. With s independent signs at r real places,
+the example reports 2^(r−s) as an upper bound for h⁺/h. This is exact when
+the supplied units realize all possible unit signatures. The sign calculation
+does not require GRH. The intervals alone do not certify completeness of the
+unit group or determine either class number.
