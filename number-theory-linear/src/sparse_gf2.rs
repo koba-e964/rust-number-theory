@@ -392,6 +392,31 @@ mod tests {
     }
 
     #[test]
+    fn poc_linear_algebra_gf2() {
+        // From poc/linear-algebra-gf2.sage
+        #[allow(clippy::identity_op)]
+        let cols = vec![
+            vec![0],
+            vec![3, 6 + 1, 6 + 2],
+            vec![6 + 0],
+            vec![2, 5],
+            vec![0, 1, 4, 6 + 0],
+            vec![0, 2, 3, 6 + 0, 6 + 4],
+            vec![1, 6 + 2, 6 + 3],
+            vec![3],
+            vec![1, 2, 6 + 0, 6 + 1],
+            vec![0, 1, 6 + 0],
+            vec![2],
+            vec![4, 6 + 0, 6 + 2, 6 + 4],
+        ];
+        let a = SparseMatrix::from_cols(6 + 5, cols).unwrap();
+        let tags = vec![0, 1, 0, 1, 1, 0, 0, 1, 1, 2, 3, 1];
+        let found = a.right_kernel_with_xor(&tags, 5, &mut StdRng::seed_from_u64(31));
+        assert_eq!(found.len(), 1);
+        assert_eq!(found[0], [1, 4, 5, 8, 11]);
+    }
+
+    #[test]
     #[ignore = "release-mode scale check"]
     fn eighty_thousand_rows() {
         // Subtracting adjacent equations gives x[i] = x[i+5]. The
