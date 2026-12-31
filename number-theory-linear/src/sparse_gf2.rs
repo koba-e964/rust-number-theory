@@ -40,6 +40,24 @@ impl SparseMatrix {
         })
     }
 
+    /// Build a matrix with `rows` rows and one column per item in `cols`.
+    /// Each column lists zero-based row indices. Repeated indices cancel in
+    /// pairs. Returns the first out-of-range row index, if any.
+    pub fn from_cols(
+        rows: usize,
+        cols: impl IntoIterator<Item = impl IntoIterator<Item = usize>>,
+    ) -> Result<Self, usize> {
+        let mut by_row = vec![Vec::new(); rows];
+        let mut num_cols = 0;
+        for col in cols {
+            for i in col {
+                by_row.get_mut(i).ok_or(i)?.push(num_cols);
+            }
+            num_cols += 1;
+        }
+        Self::from_rows(num_cols, by_row)
+    }
+
     fn rows(&self) -> impl Iterator<Item = &[usize]> {
         self.ends.windows(2).map(|r| &self.indices[r[0]..r[1]])
     }
@@ -333,6 +351,21 @@ fn generators(moments: &[[u64; BLOCK_WIDTH]]) -> Vec<Relation> {
 mod tests {
     use super::*;
     use rand::{rngs::StdRng, SeedableRng};
+
+    #[test]
+    fn from_cols_preserves_dimensions_and_entries() {
+        let cols = [vec![2, 0, 2], vec![], vec![0, 2], vec![]];
+        let a = SparseMatrix::from_cols(3, cols).unwrap();
+        let b = SparseMatrix::from_rows(4, [vec![0, 2], vec![], vec![0, 0, 2]]).unwrap();
+        assert_eq!(a.cols, b.cols);
+        assert!(a.rows().eq(b.rows()));
+
+        let no_cols = SparseMatrix::from_cols(3, Vec::<Vec<usize>>::new()).unwrap();
+        assert_eq!((no_cols.rows().count(), no_cols.cols), (3, 0));
+        let no_rows = SparseMatrix::from_cols(0, [[], []]).unwrap();
+        assert_eq!((no_rows.rows().count(), no_rows.cols), (0, 2));
+        assert_eq!(SparseMatrix::from_cols(3, [[0, 2], [4, 3]]).err(), Some(4));
+    }
 
     #[test]
     fn rectangular_and_square() {
