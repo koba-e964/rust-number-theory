@@ -2,7 +2,11 @@
 
 use rand::Rng;
 
-const WIDTH: usize = u64::BITS as usize;
+/// Per-column value used by the optional XOR constraint.
+pub type AssocData = u64;
+const WIDTH: usize = AssocData::BITS as usize;
+
+const BLOCK_WIDTH: usize = u64::BITS as usize;
 
 /// Row-compressed matrix over GF(2).
 pub struct SparseMatrix {
@@ -74,7 +78,7 @@ impl SparseMatrix {
         } else {
             rows + self.cols
         };
-        let steps = 2 * n.div_ceil(WIDTH) + 16;
+        let steps = 2 * n.div_ceil(BLOCK_WIDTH) + 16;
         let start: Vec<u64> = (0..n).map(|_| rng.gen()).collect();
         // Hash coordinates into buckets, then mix buckets with a dense
         // binary projection. This keeps projection work linear in n.
@@ -91,7 +95,7 @@ impl SparseMatrix {
             for (&value, &bucket) in state.iter().zip(&buckets) {
                 sums[bucket] ^= value;
             }
-            let mut projected = [0; WIDTH];
+            let mut projected = [0; BLOCK_WIDTH];
             for (&mask, sum) in masks.iter().zip(sums) {
                 let mut mask = mask;
                 while mask != 0 {
@@ -112,7 +116,7 @@ impl SparseMatrix {
         let mut candidates = vec![0u64; self.cols];
         let max_degree = relations.iter().map(|r| r.degree).max().unwrap_or(0);
         for k in 0..=max_degree {
-            let mut columns = [0; WIDTH];
+            let mut columns = [0; BLOCK_WIDTH];
             for (lane, rel) in relations.iter().enumerate() {
                 if let Some(d) = rel.degree.checked_sub(k) {
                     columns[lane] = rel.poly.get(d).copied().unwrap_or(0);
@@ -145,19 +149,19 @@ impl SparseMatrix {
             if invalid >> lane & 1 != 0 {
                 continue;
             }
-            let mut reduced = vec![0u64; self.cols.div_ceil(WIDTH)];
+            let mut reduced = vec![0u64; self.cols.div_ceil(BLOCK_WIDTH)];
             for (j, &v) in candidates.iter().enumerate() {
-                reduced[j / WIDTH] |= ((v >> lane) & 1) << (j % WIDTH);
+                reduced[j / BLOCK_WIDTH] |= ((v >> lane) & 1) << (j % BLOCK_WIDTH);
             }
             for (pivot, v) in &basis {
-                if reduced[pivot / WIDTH] >> (pivot % WIDTH) & 1 != 0 {
+                if reduced[pivot / BLOCK_WIDTH] >> (pivot % BLOCK_WIDTH) & 1 != 0 {
                     for (word, &b) in reduced.iter_mut().zip(v) {
                         *word ^= b;
                     }
                 }
             }
             if let Some((i, &word)) = reduced.iter().enumerate().find(|(_, w)| **w != 0) {
-                let pivot = i * WIDTH + word.trailing_zeros() as usize;
+                let pivot = i * BLOCK_WIDTH + word.trailing_zeros() as usize;
                 basis.push((pivot, reduced));
                 solutions.push(
                     (0..self.cols)
@@ -182,7 +186,7 @@ impl SparseMatrix {
     /// Panics if `tags` does not contain exactly one entry per matrix column.
     pub fn right_kernel_with_xor(
         &self,
-        tags: &[u32],
+        tags: &[AssocData],
         limit: usize,
         rng: &mut impl Rng,
     ) -> Vec<Vec<usize>> {
@@ -191,10 +195,10 @@ impl SparseMatrix {
             return Vec::new();
         }
 
-        let count = limit.saturating_add(u32::BITS as usize).min(WIDTH);
+        let count = limit.saturating_add(WIDTH).min(BLOCK_WIDTH);
         let candidates = self.right_kernel(count, rng);
         let mut lanes_by_column = vec![0u64; self.cols];
-        let mut pivots = [None; u32::BITS as usize];
+        let mut pivots = [None; WIDTH];
         let mut solutions = Vec::new();
         for (lane, columns) in candidates.into_iter().enumerate() {
             let mut combination = 1u64 << lane;
@@ -236,8 +240,8 @@ impl SparseMatrix {
     }
 }
 
-fn transpose(rows: [u64; WIDTH]) -> [u64; WIDTH] {
-    let mut cols = [0; WIDTH];
+fn transpose(rows: [u64; BLOCK_WIDTH]) -> [u64; BLOCK_WIDTH] {
+    let mut cols = [0; BLOCK_WIDTH];
     for (i, mut row) in rows.into_iter().enumerate() {
         while row != 0 {
             cols[row.trailing_zeros() as usize] |= 1 << i;
@@ -258,10 +262,10 @@ struct Relation {
 // represents (p,q) with residual S*p + q, where S starts at X^T B V.
 // Track max(deg p, 1 + deg q), so coefficients from that degree onward
 // are homogeneous recurrence equations. Only p is needed for recovery.
-fn generators(moments: &[[u64; WIDTH]]) -> Vec<Relation> {
+fn generators(moments: &[[u64; BLOCK_WIDTH]]) -> Vec<Relation> {
     let steps = moments.len();
-    let mut basis = Vec::with_capacity(2 * WIDTH);
-    for i in 0..WIDTH {
+    let mut basis = Vec::with_capacity(2 * BLOCK_WIDTH);
+    for i in 0..BLOCK_WIDTH {
         basis.push(Relation {
             degree: 0,
             poly: vec![1 << i],
@@ -279,7 +283,7 @@ fn generators(moments: &[[u64; WIDTH]]) -> Vec<Relation> {
     }
     for remaining in (1..=steps).rev() {
         basis.sort_by_key(|r| r.degree);
-        let mut pivots = [None::<usize>; WIDTH];
+        let mut pivots = [None::<usize>; BLOCK_WIDTH];
         for i in 0..basis.len() {
             let (prior, rest) = basis.split_at_mut(i);
             let col = &mut rest[0];
@@ -321,7 +325,7 @@ fn generators(moments: &[[u64; WIDTH]]) -> Vec<Relation> {
     }
     basis.retain(|r| r.degree < steps && r.poly.iter().any(|&v| v != 0));
     basis.sort_by_key(|r| r.degree);
-    basis.truncate(WIDTH);
+    basis.truncate(BLOCK_WIDTH);
     basis
 }
 
@@ -375,7 +379,7 @@ mod tests {
 
         // Setting x[0] = 0 removes one of the four kernel dimensions.
         let mut tags = vec![0; n];
-        tags[0] = u32::MAX;
+        tags[0] = AssocData::MAX;
         let tagged = a.right_kernel_with_xor(&tags, 4, &mut StdRng::seed_from_u64(42));
         assert_eq!(tagged.len(), 3);
         for v in tagged {
@@ -396,7 +400,10 @@ mod tests {
         let a = SparseMatrix::from_rows(4, [[0, 1]]).unwrap();
         for pattern in 0..16u32 {
             let tags: Vec<_> = (0..4)
-                .map(|j| ((pattern >> j & 1) << 31) | u32::from(j == 2))
+                .map(|j| {
+                    (AssocData::from((pattern >> j & 1) != 0) << (WIDTH - 1))
+                        | AssocData::from(j == 2)
+                })
                 .collect();
             let expected: Vec<_> = (0..16u32)
                 .filter(|&x| {
