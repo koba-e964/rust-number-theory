@@ -120,7 +120,7 @@ impl SparseMatrix {
             }
             let bits = transpose(columns);
             let mut tables = [[0; 256]; 8];
-            for (table, group) in tables.iter_mut().zip(bits.chunks_exact(8)) {
+            for (table, group) in tables.iter_mut().zip(bits.chunks(8)) {
                 for (bit, &mask) in group.iter().enumerate() {
                     let half = 1 << bit;
                     for v in 0..half {
