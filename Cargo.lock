@@ -201,6 +201,9 @@ dependencies = [
 [[package]]
 name = "number-theory-elementary"
 version = "0.1.0"
+dependencies = [
+ "num",
+]
 
 [[package]]
 name = "number-theory-fields"

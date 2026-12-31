@@ -7,3 +7,4 @@ edition = "2021"
 [lib]
 
 [dependencies]
+num = "0.4"
