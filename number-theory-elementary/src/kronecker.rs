@@ -24,9 +24,9 @@ pub fn kronecker_symbol_i64(mut a: i64, mut b: i64) -> i32 {
         }
         if b < 0 {
             b = -b;
-        }
-        if a < 0 {
-            k = -k;
+            if a < 0 {
+                k = -k;
+            }
         }
     }
     // 3. and 4.
@@ -57,6 +57,21 @@ pub fn kronecker_symbol_i64(mut a: i64, mut b: i64) -> i32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn kronecker_symbol_i64_negative_numerator() {
+        for (a, b, expected) in [
+            (-1, 1, 1),
+            (-1, 3, -1),
+            (-1, 5, 1),
+            (-2, 3, 1),
+            (-3, 5, -1),
+            (-3, 2, -1),
+        ] {
+            assert_eq!(kronecker_symbol_i64(a, b), expected, "({a}, {b})");
+            assert_eq!(kronecker_symbol_i64(a, -b), -expected, "({a}, {})", -b);
+        }
+    }
 
     #[test]
     fn kronecker_symbol_i64_works_0() {
