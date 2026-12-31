@@ -2,9 +2,5 @@
 # To feed this file to the executable, run `cargo run data/input-factorization-polynomial-1.toml'.
 # Example from https://math.stackexchange.com/questions/684036/factoring-a-hard-polynomial
 
-to_find = [
-    'factorization',
-]
-
-[input]
-polynomials = [['1', '6', '11', '6', '1']]
+[factor-polynomial]
+polynomial = ['1', '6', '11', '6', '1']

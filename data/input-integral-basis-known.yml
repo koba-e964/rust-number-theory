@@ -1,5 +1,4 @@
 # x^2 + 36 has discriminant -144. The field discriminant is -4.
-input:
-  polynomials: [["36", "0", "1"]]
-discriminant_factorization: {"2": 4, "3": 2}
-to_find: [integral_basis]
+integral-basis:
+  polynomial: ["36", "0", "1"]
+  discriminant_factorization: {"2": 4, "3": 2}

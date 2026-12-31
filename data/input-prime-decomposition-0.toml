@@ -1,6 +1,4 @@
-to_find = ["prime-decomposition"]
-
-[input.polynomial_and_primes]
+[prime-decomposition]
 polynomial = ["-2", "0", "0", "1"]
 primes = [
     "2",
