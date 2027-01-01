@@ -240,7 +240,7 @@ fn relation_hnf<P: FnMut(VerificationProgress)>(
         .collect_relations([], 0, 0)
         .map_err(VerificationError::Relations)?
         .into_iter()
-        .map(|r| r.exponents)
+        .map(|r| r.exponents.into_iter().map(|x| x.into()).collect())
         .collect();
     let mut candidates = search_elements(degree);
     let mut target = if degree == 1 {
@@ -268,7 +268,11 @@ fn relation_hnf<P: FnMut(VerificationProgress)>(
         let mut batch = Vec::new();
         base.extend_relations(&mut batch, candidates.by_ref().take(count))
             .map_err(VerificationError::Relations)?;
-        rows.extend(batch.into_iter().map(|r| r.exponents));
+        rows.extend(
+            batch
+                .into_iter()
+                .map(|r| r.exponents.into_iter().map(|x| x.into()).collect()),
+        );
         examined += count;
         let hnf = HNF::new(&rows);
         progress(VerificationProgress::Batch {
