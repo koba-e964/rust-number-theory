@@ -1,6 +1,9 @@
 use num::BigInt;
 use number_theory_elementary::RationalFactorBase;
-use std::{hint::black_box, time::Instant};
+use std::{
+    hint::black_box,
+    time::{Duration, Instant},
+};
 
 fn measure(base: &RationalFactorBase, x: &BigInt, iterations: u32) -> f64 {
     let start = Instant::now();
@@ -19,6 +22,22 @@ fn main() {
         ("outside base: 1009^103", BigInt::from(1009).pow(103), false),
         ("mixed: 2^32 * 1009", BigInt::from(1009) << 32, false),
     ];
+    // Keep one workload running long enough for scripts/sample-try-factor.sh.
+    if let Some(case) =
+        std::env::args().find_map(|arg| arg.strip_prefix("--profile-case=").map(str::to_owned))
+    {
+        let (name, x, smooth) = cases
+            .iter()
+            .find(|(name, _, _)| name.split([' ', ':']).next() == Some(case.as_str()))
+            .expect("expected early, repeated, late, outside, or mixed");
+        assert_eq!(base.try_factor(x).is_some(), *smooth);
+        println!("Profiling {name}");
+        let start = Instant::now();
+        while start.elapsed() < Duration::from_secs(5) {
+            measure(&base, x, 256);
+        }
+        return;
+    }
     for (name, x, smooth) in cases {
         assert_eq!(base.try_factor(&x).is_some(), smooth);
         let mut iterations = 1;
