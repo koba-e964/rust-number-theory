@@ -19,13 +19,6 @@ use rust_number_theory::order;
 use rust_number_theory::polynomial::Polynomial;
 use rust_number_theory::resultant::resultant;
 
-#[derive(Deserialize, Debug)]
-struct InputConfig {
-    input: Input,
-    to_find: Vec<String>,
-    discriminant_factorization: Option<DiscriminantFactors>,
-}
-
 #[derive(Debug)]
 struct DiscriminantFactors(Vec<(BigInt, u64)>);
 
@@ -58,13 +51,30 @@ impl<'de> Deserialize<'de> for DiscriminantFactors {
     }
 }
 
-#[derive(Serialize, Deserialize, Debug, Clone)]
-#[serde(rename_all = "lowercase")]
-enum Input {
-    Polynomials(Vec<Vec<BigIntBridge>>),
-    Integer(BigIntBridge),
-    #[serde(rename = "polynomial_and_primes")]
-    PolynomialAndPrimes {
+#[derive(Deserialize, Debug)]
+#[serde(rename_all = "kebab-case", deny_unknown_fields)]
+enum Operation {
+    Resultant {
+        polynomials: [Vec<BigIntBridge>; 2],
+    },
+    Discriminant {
+        polynomial: Vec<BigIntBridge>,
+    },
+    IntegralBasis {
+        polynomial: Vec<BigIntBridge>,
+        discriminant_factorization: Option<DiscriminantFactors>,
+    },
+    FactorInteger {
+        integer: BigIntBridge,
+    },
+    FactorPolynomial {
+        polynomial: Vec<BigIntBridge>,
+    },
+    FactorizationModP {
+        polynomial: Vec<BigIntBridge>,
+        primes: Vec<BigIntBridge>,
+    },
+    PrimeDecomposition {
         polynomial: Vec<BigIntBridge>,
         primes: Vec<BigIntBridge>,
     },
@@ -117,60 +127,43 @@ fn opts() -> Opts {
         .run()
 }
 
+fn parse_config(content: &str) -> Result<Operation, String> {
+    serde_yaml::from_str(content).or_else(|yaml_error| {
+        toml::from_str(content)
+            .map_err(|e| format!("Invalid configuration (YAML: {yaml_error}, TOML: {e})"))
+    })
+}
+
 fn main() -> Result<(), String> {
     let opts = opts();
     // ideally we want &opts.config here so opts remains valid for further use, but
     // since CI uses an old clippy - do as it says instead.
     let content = fs::read_to_string(opts.config).unwrap();
-    let input_config: InputConfig = serde_yaml::from_str(&content).or_else(|yaml_error| {
-        // A "nasty hack" suggested in https://github.com/toml-rs/toml-rs/issues/390#issuecomment-1095625417
-        let config_json = toml::from_str::<serde_json::Value>(&content)
-            .map_err(|e| format!("Invalid configuration (YAML: {yaml_error}, TOML: {e})"))?;
-        serde_json::from_value(config_json).map_err(|e| e.to_string())
-    })?;
-    for to_find in input_config.to_find {
-        if to_find == "resultant" {
-            let polys = match input_config.input {
-                Input::Polynomials(ref polys) => polys.clone(),
-                _ => {
-                    eprintln!("resultant accepts polynomials only");
-                    continue;
-                }
-            };
-            let p = polynomial_unbridge(polys[0].clone());
-            let q = polynomial_unbridge(polys[1].clone());
+    match parse_config(&content)? {
+        Operation::Resultant {
+            polynomials: [p, q],
+        } => {
+            let p = polynomial_unbridge(p);
+            let q = polynomial_unbridge(q);
             let res = resultant(&p, &q);
             let mut result = HashMap::new();
             result.insert("resultant", res.to_string());
             println!("{}", serde_json::to_string_pretty(&result).unwrap());
-            continue;
         }
-        if to_find == "discriminant" {
-            let polys = match input_config.input {
-                Input::Polynomials(ref polys) => polys.clone(),
-                _ => {
-                    eprintln!("discriminant accepts polynomials only");
-                    continue;
-                }
-            };
-            let p = polynomial_unbridge(polys[0].clone());
+        Operation::Discriminant { polynomial } => {
+            let p = polynomial_unbridge(polynomial);
             let disc = discriminant::discriminant(&p);
             let mut result = HashMap::new();
             result.insert("discriminant", disc.to_string());
             println!("{}", serde_json::to_string_pretty(&result).unwrap());
-            continue;
         }
-        if to_find == "integral_basis" {
-            let polys = match input_config.input {
-                Input::Polynomials(ref polys) => polys.clone(),
-                _ => {
-                    eprintln!("integral_basis accepts polynomials only");
-                    continue;
-                }
-            };
-            let p = polynomial_unbridge(polys[0].clone());
+        Operation::IntegralBasis {
+            polynomial,
+            discriminant_factorization,
+        } => {
+            let p = polynomial_unbridge(polynomial);
             let theta = Algebraic::new(p);
-            let o = match &input_config.discriminant_factorization {
+            let o = match &discriminant_factorization {
                 Some(DiscriminantFactors(factors)) => {
                     integral_basis::find_integral_basis_with_factorization(&theta, factors)
                         .map_err(|e| format!("Invalid discriminant factorization: {e}"))?
@@ -183,80 +176,54 @@ fn main() -> Result<(), String> {
             result.insert("reduced_index", index.to_string());
             result.insert("discriminant", o.discriminant(&theta).to_string());
             println!("{}", serde_json::to_string_pretty(&result).unwrap());
-            continue;
         }
-        if to_find == "factorization" {
-            // TODO: employ faster algorithms
-            match input_config.input {
-                Input::Integer(ref value) => {
-                    let value: BigInt = value.clone().into();
-                    let result = ecm::factorize(&value);
-                    let mut map = serde_json::Map::new();
-                    for (p, e) in result {
-                        map.insert(p.to_string(), serde_json::Value::Number(e.into()));
-                    }
-                    println!(
-                        "{}",
-                        serde_json::to_string_pretty(&serde_json::Value::Object(map)).unwrap(),
-                    );
-                }
-                Input::Polynomials(ref polys) => {
-                    let poly = polynomial_unbridge(polys[0].clone());
-                    let (content, result) = poly_z::factorize(&poly);
-                    #[derive(Serialize)]
-                    struct Factor {
-                        factor_vec: Vec<BigIntBridge>,
-                        factor_str: String,
-                        e: usize,
-                    }
-                    #[derive(Serialize)]
-                    struct FactorizationData {
-                        content: BigIntBridge,
-                        factors: Vec<Factor>,
-                    }
-                    let mut factors = vec![];
-                    for (f, e) in result {
-                        let factor_vec: Vec<BigIntBridge> = polynomial_bridge(f.clone());
-                        let factor_str = format!("{:?}", f);
-                        factors.push(Factor {
-                            factor_vec,
-                            factor_str,
-                            e,
-                        });
-                    }
-                    println!(
-                        "{}",
-                        serde_json::to_string_pretty(&FactorizationData {
-                            content: content.into(),
-                            factors,
-                        })
-                        .unwrap(),
-                    );
-                }
-                _ => {
-                    eprintln!("factorization accepts integer or polynomials only");
-                    continue;
-                }
-            };
-            continue;
+        Operation::FactorInteger { integer } => {
+            let value: BigInt = integer.into();
+            let result = ecm::factorize(&value);
+            let mut map = serde_json::Map::new();
+            for (p, e) in result {
+                map.insert(p.to_string(), serde_json::Value::Number(e.into()));
+            }
+            println!(
+                "{}",
+                serde_json::to_string_pretty(&serde_json::Value::Object(map)).unwrap(),
+            );
         }
-        if to_find == "factorization-mod-p" {
-            let (polynomial, primes) = match input_config.input {
-                Input::PolynomialAndPrimes {
-                    ref polynomial,
-                    ref primes,
-                } => (
-                    polynomial_unbridge(polynomial.clone()),
-                    primes
-                        .iter()
-                        .map(|p| p.clone().into())
-                        .collect::<Vec<BigInt>>(),
-                ),
-                _ => {
-                    eprintln!("factorization-mod-p accepts (polynomial, primes) only");
-                    continue;
-                }
-            };
+        Operation::FactorPolynomial { polynomial } => {
+            let poly = polynomial_unbridge(polynomial);
+            let (content, result) = poly_z::factorize(&poly);
+            #[derive(Serialize)]
+            struct Factor {
+                factor_vec: Vec<BigIntBridge>,
+                factor_str: String,
+                e: usize,
+            }
+            #[derive(Serialize)]
+            struct FactorizationData {
+                content: BigIntBridge,
+                factors: Vec<Factor>,
+            }
+            let mut factors = vec![];
+            for (f, e) in result {
+                let factor_vec: Vec<BigIntBridge> = polynomial_bridge(f.clone());
+                let factor_str = format!("{:?}", f);
+                factors.push(Factor {
+                    factor_vec,
+                    factor_str,
+                    e,
+                });
+            }
+            println!(
+                "{}",
+                serde_json::to_string_pretty(&FactorizationData {
+                    content: content.into(),
+                    factors,
+                })
+                .unwrap(),
+            );
+        }
+        Operation::FactorizationModP { polynomial, primes } => {
+            let polynomial = polynomial_unbridge(polynomial);
             #[derive(Serialize)]
             struct Factor {
                 factor_vec: Vec<BigIntBridge>,
@@ -270,6 +237,7 @@ fn main() -> Result<(), String> {
             }
             let mut data = vec![];
             for p in primes {
+                let p: BigInt = p.into();
                 let mut factors = vec![];
                 fn as_usize(a: &BigInt) -> usize {
                     let (sign, digits) = a.to_u64_digits();
@@ -298,25 +266,9 @@ fn main() -> Result<(), String> {
                 });
             }
             println!("{}", serde_json::to_string_pretty(&data).unwrap());
-            continue;
         }
-        if to_find == "prime-decomposition" {
-            let (polynomial, primes) = match input_config.input {
-                Input::PolynomialAndPrimes {
-                    ref polynomial,
-                    ref primes,
-                } => (
-                    polynomial_unbridge(polynomial.clone()),
-                    primes
-                        .iter()
-                        .map(|p| p.clone().into())
-                        .collect::<Vec<BigInt>>(),
-                ),
-                _ => {
-                    eprintln!("factorization-mod-p accepts (polynomial, primes) only");
-                    continue;
-                }
-            };
+        Operation::PrimeDecomposition { polynomial, primes } => {
+            let polynomial = polynomial_unbridge(polynomial);
             #[derive(Serialize)]
             struct Factor {
                 norm: BigIntBridge,
@@ -330,6 +282,7 @@ fn main() -> Result<(), String> {
             let ring = RingOfIntegers::new(Algebraic::new(polynomial));
             let mut data = vec![];
             for p in primes {
+                let p: BigInt = p.into();
                 let mut factors = vec![];
                 for factor in decompose(&ring, &p) {
                     factors.push(Factor {
@@ -343,9 +296,7 @@ fn main() -> Result<(), String> {
                 });
             }
             println!("{}", serde_json::to_string_pretty(&data).unwrap());
-            continue;
         }
-        eprintln!("Unrecognized command: {}", to_find);
     }
     Ok(())
 }
@@ -355,20 +306,64 @@ mod tests {
     use super::*;
 
     #[test]
+    fn all_example_configs_parse() {
+        let data = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("data");
+        for entry in fs::read_dir(data).unwrap() {
+            let path = entry.unwrap().path();
+            if matches!(
+                path.extension().and_then(|s| s.to_str()),
+                Some("toml" | "yml" | "yaml")
+            ) {
+                let content = fs::read_to_string(&path).unwrap();
+                parse_config(&content).unwrap_or_else(|err| panic!("{}: {err}", path.display()));
+            }
+        }
+    }
+
+    #[test]
+    fn config_requires_one_top_level_operation() {
+        for input in [
+            "operations: [{discriminant: {polynomial: ['1']}}]",
+            "[[operations]]\n[operations.discriminant]\npolynomial = ['1']",
+            "discriminant: {polynomial: ['1']}\nfactor-integer: {integer: '4'}",
+            "[discriminant]\npolynomial = ['1']\n[factor-integer]\ninteger = '4'",
+        ] {
+            assert!(parse_config(input).is_err(), "{input}");
+        }
+    }
+
+    #[test]
+    fn operations_require_their_own_inputs() {
+        for operation in [
+            "discriminant: {integer: '4'}",
+            "resultant: {polynomials: [['1']]}",
+            "factor-integer: {integer: '4', discriminant_factorization: {}}",
+            "unknown: {}",
+        ] {
+            assert!(parse_config(operation).is_err());
+        }
+    }
+
+    #[test]
     fn discriminant_factors_in_yaml_and_toml() {
-        let yaml: InputConfig =
+        let yaml: Operation =
             serde_yaml::from_str(include_str!("../data/input-integral-basis-known.yml")).unwrap();
-        let toml: InputConfig = toml::from_str(
+        let toml: Operation = toml::from_str(
             r#"
-            to_find = ["integral_basis"]
+            [integral-basis]
             discriminant_factorization = { "2" = 4, "3" = 2 }
-            [input]
-            polynomials = [["36", "0", "1"]]
+            polynomial = ["36", "0", "1"]
         "#,
         )
         .unwrap();
         for config in [yaml, toml] {
-            let mut factors = config.discriminant_factorization.unwrap().0;
+            let Operation::IntegralBasis {
+                discriminant_factorization: Some(DiscriminantFactors(mut factors)),
+                ..
+            } = config
+            else {
+                panic!("expected integral-basis with factors")
+            };
             factors.sort_unstable();
             assert_eq!(factors, vec![(2.into(), 4), (3.into(), 2)]);
         }

@@ -27,22 +27,13 @@ cargo install --git https://github.com/koba-e964/rust-number-theory --bin rfacto
 ```
 
 ## Examples
-Take a look at the file `data/input-discriminant.yml`.
+Each file specifies one operation using its name as the top-level key.
+Polynomial coefficients are decimal strings in ascending
+order of degree. For example, `data/input-discriminant.yml` contains:
 
-```
-# Find the discriminant of 2x^3 + x^2 - 2x + 3.
-# To feed this file to the executable, run `cargo run data/input-discriminant.yml'.
-# The output should be {"discriminant":"-1132"}.
-input:
-  polynomials:
-    -
-      - '3'
-      - '-2'
-      - '1'
-      - '2'
-
-to_find:
-  - 'discriminant'
+```yaml
+discriminant:
+  polynomial: ["3", "-2", "1", "2"]
 ```
 
 If you feed this file to the executable, the discriminant of 2x^3 + x^2 - 2x + 3 will be found.
@@ -63,18 +54,17 @@ has discriminant −144, so use 2⁴ × 3². The resulting field discriminant
 is −4 and the index of the initial order is 6.
 
 ```yaml
-input:
-  polynomials: [["36", "0", "1"]]
-discriminant_factorization: {"2": 4, "3": 2}
-to_find: [integral_basis]
+integral-basis:
+  polynomial: ["36", "0", "1"]
+  discriminant_factorization: {"2": 4, "3": 2}
 ```
 
 ```sh
 cargo run --release --locked -- data/input-integral-basis-known.yml
 ```
 
-In TOML, put `discriminant_factorization = { "2" = 4, "3" = 2 }` before
-`[input]`. Omit this top-level option for automatic factorization.
+In TOML, put `discriminant_factorization = { "2" = 4, "3" = 2 }` in the
+`[integral-basis]` table. Omit this option for automatic factorization.
 Use distinct prime keys, positive exponents and an empty map for absolute
 discriminant 1. The product is checked exactly. The primality check is
 probabilistic, so use factors whose primality is already established.
