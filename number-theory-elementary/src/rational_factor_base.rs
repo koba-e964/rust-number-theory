@@ -45,7 +45,7 @@ impl RationalFactorBase {
                 break;
             }
             if let Ok(small) = u32::try_from(prime) {
-                if !(&remaining % small).is_zero() {
+                if remainder_u32(&remaining, small) != 0 {
                     continue;
                 }
                 // Consuming the dividend lets scalar division reuse its storage.
@@ -66,9 +66,32 @@ impl RationalFactorBase {
     }
 }
 
+// Read base-2^32 digits most significant first. The partial remainder is
+// smaller than the u32 divisor, so appending one digit always fits in u64.
+fn remainder_u32(value: &BigUint, divisor: u32) -> u64 {
+    value.iter_u32_digits().rev().fold(0, |remainder, digit| {
+        ((remainder << 32) | u64::from(digit)) % u64::from(divisor)
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn scalar_remainder_matches_biguint_across_digit_boundaries() {
+        for bits in [0, 31, 32, 33, 63, 64, 65, 127, 128, 129] {
+            let power = BigUint::one() << bits as usize;
+            for value in [&power - 1u32, power.clone(), &power + 1u32] {
+                for divisor in [2, 3, 997, u32::MAX - 4, u32::MAX] {
+                    assert_eq!(
+                        BigUint::from(remainder_u32(&value, divisor)),
+                        &value % divisor
+                    );
+                }
+            }
+        }
+    }
 
     #[test]
     fn factors_in_base_order() {
