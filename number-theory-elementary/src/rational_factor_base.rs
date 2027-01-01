@@ -29,9 +29,9 @@ impl RationalFactorBase {
         &self.primes
     }
 
-    /// Returns exponents in the order of `primes()` whose prime powers multiply to `x`.
-    /// Returns `None` for nonpositive inputs, factors outside the base, or exponents
-    /// that do not fit in a `u32`. For one, every exponent is zero.
+    /// Returns the exponents of `x` modulo 2^32 in the order of `primes()`.
+    /// Returns `None` for nonpositive inputs or factors outside the base.
+    /// For one, every exponent is zero.
     pub fn try_factor(&self, x: &BigInt) -> Option<Vec<u32>> {
         if x <= &BigInt::zero() {
             return None;
@@ -48,7 +48,7 @@ impl RationalFactorBase {
                 if !remainder.is_zero() {
                     break;
                 }
-                *exponent = exponent.checked_add(1)?;
+                *exponent = exponent.wrapping_add(1);
                 remaining = quotient;
             }
         }
