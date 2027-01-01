@@ -1,6 +1,6 @@
 use std::ops::Div;
 
-use num::{BigInt, BigUint, Integer, One, Zero};
+use num::{BigInt, BigUint, Integer, One, ToPrimitive, Zero};
 
 use crate::primes;
 
@@ -38,32 +38,51 @@ impl RationalFactorBase {
         if x <= &BigInt::zero() {
             return None;
         }
-        let mut remaining = x.magnitude().clone();
         let mut exponents = vec![0u32; self.primes.len()];
-        for (&prime, exponent) in self.primes.iter().zip(&mut exponents) {
-            if remaining.is_one() {
-                break;
-            }
+        if let Some(word) = x.to_u64() {
+            return factor_u64(word, &self.primes, &mut exponents).then_some(exponents);
+        }
+        let mut remaining = x.magnitude().clone();
+        for (i, &prime) in self.primes.iter().enumerate() {
             if let Ok(small) = u32::try_from(prime) {
                 if remainder_u32(&remaining, small) != 0 {
                     continue;
                 }
                 // Consuming the dividend lets scalar division reuse its storage.
                 remaining = remaining.div(small);
-                *exponent = 1;
+                exponents[i] = 1;
             }
             let divisor = BigUint::from(prime);
             loop {
+                if let Some(word) = remaining.to_u64() {
+                    return factor_u64(word, &self.primes[i..], &mut exponents[i..])
+                        .then_some(exponents);
+                }
                 let (quotient, remainder) = remaining.div_rem(&divisor);
                 if !remainder.is_zero() {
                     break;
                 }
-                *exponent = exponent.wrapping_add(1);
+                exponents[i] = exponents[i].wrapping_add(1);
                 remaining = quotient;
             }
         }
         remaining.is_one().then_some(exponents)
     }
+}
+
+// Continue at the current prime, preserving any exponent already accumulated.
+fn factor_u64(mut remaining: u64, primes: &[usize], exponents: &mut [u32]) -> bool {
+    for (&prime, exponent) in primes.iter().zip(exponents) {
+        let divisor = prime as u64;
+        if remaining < divisor {
+            break;
+        }
+        while remaining.is_multiple_of(divisor) {
+            remaining /= divisor;
+            *exponent = exponent.wrapping_add(1);
+        }
+    }
+    remaining == 1
 }
 
 // Read base-2^32 digits most significant first. The partial remainder is
@@ -90,6 +109,20 @@ mod tests {
                     );
                 }
             }
+        }
+    }
+
+    #[test]
+    fn factor_across_u64_boundary() {
+        let base = RationalFactorBase::new(5);
+        for bits in [63usize, 64, 65, 130] {
+            let power = BigInt::one() << bits;
+            assert_eq!(base.try_factor(&power), Some(vec![bits as u32, 0, 0]));
+            assert_eq!(
+                base.try_factor(&(&power * 15)),
+                Some(vec![bits as u32, 1, 1])
+            );
+            assert_eq!(base.try_factor(&(power * 7)), None);
         }
     }
 
