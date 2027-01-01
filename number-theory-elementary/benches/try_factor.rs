@@ -5,10 +5,10 @@ use std::{
     time::{Duration, Instant},
 };
 
-fn measure(base: &RationalFactorBase, x: &BigInt, iterations: u32) -> f64 {
+fn measure<T>(iterations: u32, run: impl Fn() -> T) -> f64 {
     let start = Instant::now();
     for _ in 0..iterations {
-        black_box(base.try_factor(black_box(x)));
+        black_box(run());
     }
     start.elapsed().as_secs_f64() * 1e9 / f64::from(iterations)
 }
@@ -34,21 +34,28 @@ fn main() {
         println!("Profiling {name}");
         let start = Instant::now();
         while start.elapsed() < Duration::from_secs(5) {
-            measure(&base, x, 256);
+            measure(256, || base.try_factor(black_box(x)));
         }
         return;
     }
     for (name, x, smooth) in cases {
         assert_eq!(base.try_factor(&x).is_some(), smooth);
-        let mut iterations = 1;
-        while measure(&base, &x, iterations) * f64::from(iterations) < 10_000_000.0 {
-            iterations *= 2;
-        }
-        let mut samples = [0.0; 9];
-        for ns in &mut samples {
-            *ns = measure(&base, &x, iterations);
-        }
-        samples.sort_by(f64::total_cmp);
-        println!("{name:32} {:10.1} ns/call", samples[4]);
+        benchmark(name, || base.try_factor(black_box(&x)));
     }
+    benchmark("build base: bound 1000", || {
+        RationalFactorBase::new(black_box(1000))
+    });
+}
+
+fn benchmark<T>(name: &str, run: impl Fn() -> T) {
+    let mut iterations = 1;
+    while measure(iterations, &run) * f64::from(iterations) < 10_000_000.0 {
+        iterations *= 2;
+    }
+    let mut samples = [0.0; 9];
+    for ns in &mut samples {
+        *ns = measure(iterations, &run);
+    }
+    samples.sort_by(f64::total_cmp);
+    println!("{name:32} {:10.1} ns/call", samples[4]);
 }

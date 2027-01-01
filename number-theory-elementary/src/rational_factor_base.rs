@@ -16,13 +16,25 @@ use crate::primes;
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RationalFactorBase {
     primes: Vec<usize>,
+    // Indexed like primes, ending at the last prime that fits in a u32.
+    reciprocals: Vec<u64>,
 }
 
 impl RationalFactorBase {
     /// Collects all primes less than or equal to `bound`.
     pub fn new(bound: usize) -> Self {
+        Self::from_primes(primes(bound))
+    }
+
+    fn from_primes(primes: Vec<usize>) -> Self {
+        let small_count = primes.partition_point(|&p| u32::try_from(p).is_ok());
+        let reciprocals = primes[..small_count]
+            .iter()
+            .map(|&p| u64::MAX / p as u64)
+            .collect();
         Self {
-            primes: primes(bound),
+            primes,
+            reciprocals,
         }
     }
 
@@ -40,12 +52,13 @@ impl RationalFactorBase {
         }
         let mut remaining = x.magnitude().clone();
         let mut exponents = vec![0u32; self.primes.len()];
-        for (&prime, exponent) in self.primes.iter().zip(&mut exponents) {
+        for (i, (&prime, exponent)) in self.primes.iter().zip(&mut exponents).enumerate() {
             if remaining.is_one() {
                 break;
             }
-            if let Ok(small) = u32::try_from(prime) {
-                if remainder_u32(&remaining, small) != 0 {
+            if let Some(&reciprocal) = self.reciprocals.get(i) {
+                let small = prime as u32;
+                if remainder_u32(&remaining, small, reciprocal) != 0 {
                     continue;
                 }
                 // Consuming the dividend lets scalar division reuse its storage.
@@ -68,9 +81,19 @@ impl RationalFactorBase {
 
 // Read base-2^32 digits most significant first. The partial remainder is
 // smaller than the u32 divisor, so appending one digit always fits in u64.
-fn remainder_u32(value: &BigUint, divisor: u32) -> u64 {
+fn remainder_u32(value: &BigUint, divisor: u32, reciprocal: u64) -> u64 {
+    let divisor = u64::from(divisor);
     value.iter_u32_digits().rev().fold(0, |remainder, digit| {
-        ((remainder << 32) | u64::from(digit)) % u64::from(divisor)
+        let n = (remainder << 32) | u64::from(digit);
+        // reciprocal = floor((2^64 - 1) / divisor). The high half of
+        // n * reciprocal underestimates n / divisor by at most one.
+        let q = ((u128::from(n) * u128::from(reciprocal)) >> 64) as u64;
+        let r = n - q * divisor;
+        if r >= divisor {
+            r - divisor
+        } else {
+            r
+        }
     })
 }
 
@@ -85,10 +108,25 @@ mod tests {
             for value in [&power - 1u32, power.clone(), &power + 1u32] {
                 for divisor in [2, 3, 997, u32::MAX - 4, u32::MAX] {
                     assert_eq!(
-                        BigUint::from(remainder_u32(&value, divisor)),
+                        BigUint::from(remainder_u32(
+                            &value,
+                            divisor,
+                            u64::MAX / u64::from(divisor)
+                        )),
                         &value % divisor
                     );
                 }
+            }
+        }
+    }
+
+    #[test]
+    fn barrett_reduction_near_largest_partial_dividend() {
+        for divisor in [2u32, 3, 997, u32::MAX - 4, u32::MAX] {
+            let d = u64::from(divisor);
+            let limit = d << 32;
+            for n in [limit - d - 1, limit - d, limit - d + 1, limit - 1] {
+                assert_eq!(remainder_u32(&n.into(), divisor, u64::MAX / d), n % d);
             }
         }
     }
@@ -108,9 +146,7 @@ mod tests {
     #[test]
     fn factors_with_a_prime_larger_than_u32() {
         let prime = 4_294_967_311usize;
-        let base = RationalFactorBase {
-            primes: vec![2, prime],
-        };
+        let base = RationalFactorBase::from_primes(vec![2, prime]);
         let x = BigInt::from(prime).pow(2) * 2;
         assert_eq!(base.try_factor(&x), Some(vec![1, 2]));
     }
