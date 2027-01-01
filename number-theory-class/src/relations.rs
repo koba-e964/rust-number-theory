@@ -10,7 +10,7 @@ pub struct Relation {
     /// Coordinates in the integral basis used to build the factor base.
     pub generator: Vec<BigInt>,
     /// One exponent per column, in factor base order.
-    pub exponents: Vec<BigInt>,
+    pub exponents: Vec<u32>,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -38,9 +38,9 @@ impl FactorBase<'_> {
         for (p, start, factors) in self.decompositions() {
             let mut generator = vec![BigInt::zero(); degree];
             generator[0] = p.clone();
-            let mut exponents = vec![BigInt::zero(); width];
+            let mut exponents = vec![0; width];
             for (i, factor) in factors.iter().enumerate() {
-                exponents[start + i] = factor.ramification_index.into();
+                exponents[start + i] = factor.ramification_index as u32;
             }
             relations.push(Relation {
                 generator,
@@ -82,12 +82,12 @@ impl FactorBase<'_> {
         Ok(())
     }
 
-    fn factor_principal(&self, generator: &[BigInt], width: usize) -> Option<Vec<BigInt>> {
+    fn factor_principal(&self, generator: &[BigInt], width: usize) -> Option<Vec<u32>> {
         let mut remaining = self.ring.mult_table().norm(generator).abs();
         if remaining.is_zero() {
             return None;
         }
-        let mut row = vec![BigInt::zero(); width];
+        let mut row = vec![0u32; width];
         for (p, start, factors) in self.decompositions() {
             if remaining.is_one() {
                 break;
@@ -104,7 +104,7 @@ impl FactorBase<'_> {
                 // v_P(a) >= k iff a belongs to P^k. Each successful step
                 // removes N(P) from |N(a)|, bounding the number of powers.
                 while power.contains(generator) {
-                    row[start + i] += 1;
+                    row[start + i] = row[start + i].wrapping_add(1);
                     remaining /= &norm;
                     if !(&remaining % &norm).is_zero() {
                         break;
@@ -147,14 +147,14 @@ mod tests {
         assert_eq!(relations.len(), 4);
         let mut split = relations[3].exponents[2..].to_vec();
         split.sort();
-        assert_eq!(split, vec![1.into(), 2.into()]);
+        assert_eq!(split, vec![1, 2]);
         let table = ring.mult_table();
         for relation in relations {
             assert_eq!(relation.exponents.len(), base.column_count());
             let mut product = Ideal::principal(&[1.into(), 0.into()], table);
             for (_, start, factors) in base.decompositions() {
                 for (i, factor) in factors.iter().enumerate() {
-                    let e = usize::try_from(&relation.exponents[start + i]).unwrap();
+                    let e = relation.exponents[start + i];
                     for _ in 0..e {
                         product = &product * &factor.ideal;
                     }
@@ -176,10 +176,10 @@ mod tests {
         ];
         let relations = base.collect_relations(candidates, 4, 3).unwrap();
         assert_eq!(relations.len(), 3);
-        assert_eq!(relations[0].exponents, vec![2.into()]);
+        assert_eq!(relations[0].exponents, vec![2]);
         assert_eq!(relations[1].generator, vec![1.into(), 1.into()]);
-        assert_eq!(relations[1].exponents, vec![0.into()]);
-        assert_eq!(relations[2].exponents, vec![1.into()]);
+        assert_eq!(relations[1].exponents, vec![0]);
+        assert_eq!(relations[2].exponents, vec![1]);
     }
 
     #[test]

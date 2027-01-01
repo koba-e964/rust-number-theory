@@ -206,7 +206,7 @@ impl<'mul> FactorBase<'mul> {
             {
                 return Err(UnitError::InvalidRelation { row });
             }
-            rows.push(relation.exponents.clone());
+            rows.push(relation.exponents.iter().map(|&x| x.into()).collect());
         }
         let (hnf, kernel) = hnf_with_ker(&rows);
         let unit_candidates = kernel
@@ -338,14 +338,14 @@ mod tests {
         let ring = quadratic_ring(-2);
         let base = FactorBase::new(&ring, 2);
         // Synthetic rows exercise the representation, not the ideal factorization.
-        let large = BigInt::one() << 128_usize;
-        let relations = [BigInt::one(), large.clone()].map(|power| Relation {
+        let large = 1 << 30;
+        let relations = [1, large].map(|power| Relation {
             generator: vec![1.into(), 0.into()],
             exponents: vec![power],
         });
         let reduced = base.reduce_relations_factored(&relations).unwrap();
         let factors = reduced.unit_candidates[0].factors();
-        assert_eq!(factors[0].1.abs(), large);
+        assert_eq!(factors[0].1.abs(), large.into());
         assert_eq!(&factors[0].1 + &factors[1].1 * large, BigInt::zero());
     }
 
@@ -383,7 +383,7 @@ mod tests {
         let base = FactorBase::new(&ring, 5);
         let relations = [1, -1].map(|b| Relation {
             generator: vec![2.into(), b.into()],
-            exponents: vec![0.into(), 0.into(), 1.into(), 0.into()],
+            exponents: vec![0, 0, 1, 0],
         });
         let reduced = base.reduce_relations_factored(&relations).unwrap();
         assert_eq!(
@@ -402,7 +402,7 @@ mod tests {
         let base = FactorBase::new(&ring, 2);
         let mut rows = [Relation {
             generator: vec![2.into(), 0.into()],
-            exponents: vec![0.into()],
+            exponents: vec![0],
         }];
         assert_eq!(
             base.reduce_relations(&rows).unwrap_err(),
