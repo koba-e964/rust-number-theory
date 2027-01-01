@@ -1,6 +1,6 @@
 //! Principal ideal relations over a fixed factor base.
 
-use num::{BigInt, One, Signed, Zero};
+use num::{BigInt, BigRational, One, Signed, Zero};
 
 use crate::factor_base::FactorBase;
 
@@ -20,6 +20,32 @@ pub enum RelationError {
 }
 
 impl FactorBase<'_> {
+    /// Factors the principal ideal (a + bθ), where θ is the field generator.
+    /// Returns integral-basis coordinates and exponents in factor-base column
+    /// order, or None for zero, a nonintegral element, or a factor outside the base.
+    pub fn factor_linear(&self, a: &BigInt, b: &BigInt) -> Option<Relation> {
+        let theta = self.ring.theta();
+        let mut coordinates = if theta.deg() == 1 {
+            let coefficients = &theta.min_poly.dat;
+            vec![BigRational::new(-&coefficients[0], coefficients[1].clone())]
+        } else {
+            self.ring.order().to_z_basis(theta)
+        };
+        for coefficient in &mut coordinates {
+            *coefficient *= b;
+        }
+        coordinates[0] += a;
+        let generator = coordinates
+            .into_iter()
+            .map(|x| x.is_integer().then(|| x.to_integer()))
+            .collect::<Option<Vec<_>>>()?;
+        let exponents = self.factor_principal(&generator, self.column_count())?;
+        Some(Relation {
+            generator,
+            exponents,
+        })
+    }
+
     /// Include the relations for rational primes, then try at most
     /// `max_candidates` elements from the caller's search range.
     /// Zero and elements with factors outside the base are skipped.
@@ -134,6 +160,21 @@ mod tests {
             0.into(),
             1.into(),
         ])))
+    }
+
+    #[test]
+    fn factors_linear_elements_in_the_maximal_order_basis() {
+        let ring = quadratic_ring(-5);
+        let base = FactorBase::new(&ring, 2);
+        // (1 + sqrt(5))/2 is a unit, so (1 + sqrt(5)) = (2).
+        let relation = base.factor_linear(&1.into(), &1.into()).unwrap();
+        assert_eq!(relation.exponents, vec![1.into()]);
+        assert_eq!(
+            Ideal::principal(&relation.generator, ring.mult_table()),
+            Ideal::principal(&[2.into(), 0.into()], ring.mult_table())
+        );
+        assert!(base.factor_linear(&0.into(), &0.into()).is_none());
+        assert!(base.factor_linear(&3.into(), &0.into()).is_none());
     }
 
     #[test]
