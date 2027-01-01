@@ -1,3 +1,5 @@
+use std::ops::Div;
+
 use num::{BigInt, BigUint, Integer, One, Zero};
 
 use crate::primes;
@@ -47,7 +49,7 @@ impl RationalFactorBase {
                     continue;
                 }
                 // Consuming the dividend lets scalar division reuse its storage.
-                remaining = remaining / small;
+                remaining = remaining.div(small);
                 *exponent = 1;
             }
             let divisor = BigUint::from(prime);
