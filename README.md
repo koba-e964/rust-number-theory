@@ -46,7 +46,7 @@ $ cargo run data/input-discriminant.yml
 }
 ```
 
-### Integral basis with a known discriminant factorization
+### Integral basis and prime decomposition with a known discriminant factorization
 
 To skip trial division, supply the complete prime factorization of the
 absolute discriminant of the defining polynomial. For example, x² + 36
@@ -63,8 +63,18 @@ integral-basis:
 cargo run --release --locked -- data/input-integral-basis-known.yml
 ```
 
-In TOML, put `discriminant_factorization = { "2" = 4, "3" = 2 }` in the
-`[integral-basis]` table. Omit this option for automatic factorization.
+For prime ideal decomposition, supply the same factorization alongside the
+rational primes to decompose. For example, this TOML input decomposes 2 and 5
+in the field defined by x² + 36.
+
+```toml
+[prime-decomposition]
+polynomial = ["36", "0", "1"]
+primes = ["2", "5"]
+discriminant_factorization = { "2" = 4, "3" = 2 }
+```
+
+Both operations accept YAML or TOML. Omit the option for automatic factorization.
 Use distinct prime keys, positive exponents and an empty map for absolute
 discriminant 1. The product is checked exactly. The primality check is
 probabilistic, so use factors whose primality is already established.
