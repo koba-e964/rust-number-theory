@@ -1,0 +1,14 @@
+# Prime decomposition in the field used in GNFS164 for multiple p.
+# To feed this file to the executable, run `cargo run data/input-prime-decomposition-1.toml'.
+# Reference: https://web.archive.org/web/20130228161813/http://www.rkmath.rikkyo.ac.jp/~kida/intbasis.pdf
+[prime-decomposition]
+polynomial = [
+    "-12171622290476241497444980012311021",
+    "-13601173202899548432935219131949",
+    "176917216602508818430161036",
+    "557524556427309931902111",
+    "5627796025215486707",
+    "8293702863045600",
+]
+discriminant_factorization = { "2" = 4, "3" = 3, "5" = 1, "7" = 1, "13" = 1, "17" = 2, "31" = 1, "71" = 1, "83" = 1, "2927" = 1, "50920368630756370485097" = 1, "1106020951959326672306393" = 1, "92490304539205889793185046492402267591607848264472971422541690344268591848086689550530780961248201339437358977285268760202133522385835558594971" = 1 }
+primes = ["2", "3", "5", "7", "11", "13", "17"]
