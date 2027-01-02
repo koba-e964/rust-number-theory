@@ -77,6 +77,7 @@ enum Operation {
     PrimeDecomposition {
         polynomial: Vec<BigIntBridge>,
         primes: Vec<BigIntBridge>,
+        discriminant_factorization: Option<DiscriminantFactors>,
     },
 }
 
@@ -267,7 +268,11 @@ fn main() -> Result<(), String> {
             }
             println!("{}", serde_json::to_string_pretty(&data).unwrap());
         }
-        Operation::PrimeDecomposition { polynomial, primes } => {
+        Operation::PrimeDecomposition {
+            polynomial,
+            primes,
+            discriminant_factorization,
+        } => {
             let polynomial = polynomial_unbridge(polynomial);
             #[derive(Serialize)]
             struct Factor {
@@ -279,7 +284,14 @@ fn main() -> Result<(), String> {
                 modulus: BigIntBridge,
                 factors: Vec<Factor>,
             }
-            let ring = RingOfIntegers::new(Algebraic::new(polynomial));
+            let theta = Algebraic::new(polynomial);
+            let ring = match discriminant_factorization {
+                Some(DiscriminantFactors(factors)) => {
+                    RingOfIntegers::with_discriminant_factorization(theta, &factors)
+                        .map_err(|e| format!("Invalid discriminant factorization: {e}"))?
+                }
+                None => RingOfIntegers::new(theta),
+            };
             let mut data = vec![];
             for p in primes {
                 let p: BigInt = p.into();
